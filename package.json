@@ -1,8 +1,8 @@
 {
   "name": "gods-eye-view",
   "private": true,
-  "version": "0.3.0",
-  "description": "A real-time intelligence console for planet Earth \u2014 photorealistic 3D globe, live aircraft/ships/satellites/earthquakes/CCTV, and hands-free voice control. Runs in a browser.",
+  "version": "0.4.0",
+  "description": "A real-time intelligence console for planet Earth — photorealistic 3D globe, live aircraft/ships/satellites/earthquakes/CCTV, and hands-free voice control. Runs in a browser.",
   "type": "module",
   "license": "MIT",
   "author": "Bilawal Sidhu",
@@ -43,7 +43,7 @@
     "dev": "vite",
     "dev:secure": "./scripts/dev-secure.sh",
     "opensky:import": "./scripts/opensky-import-client.sh",
-    "build": "vite build",
+    "build": "vite build && npm run bundle:maplibre && node scripts/maplibre-manifest.mjs",
     "build:panel": "node scripts/build-panel.mjs",
     "preview": "vite preview",
     "test": "node scripts/run-unit-tests.mjs",
@@ -54,7 +54,10 @@
     "qa:street-level:fixtures": "node scripts/qa-street-level.mjs --fixtures",
     "check:boundaries": "node scripts/check-import-directions.mjs && node scripts/check-package-boundaries.mjs",
     "qa:transit": "node scripts/qa-transit.mjs",
-    "mcp": "node server/mcp/stdio.js"
+    "mcp": "node server/mcp/stdio.js",
+    "bundle:maplibre": "esbuild scripts/maplibre-feeds.src.mjs --bundle --format=esm --outfile=public/maplibre/feeds.bundle.js && esbuild scripts/maplibre-photoreal.src.mjs --bundle --format=esm --outfile=public/maplibre/photoreal.bundle.js && esbuild scripts/maplibre-dawn.src.mjs --bundle --format=esm --outfile=public/maplibre/dawn.bundle.js && esbuild scripts/maplibre-cards.src.mjs --bundle --format=esm --outfile=public/maplibre/cards.bundle.js",
+    "art:lock": "node scripts/art-lock.mjs",
+    "art:lock:bless": "node scripts/art-lock.mjs --write"
   },
   "dependencies": {
     "@jtarrio/signals": "^0.10.0",
@@ -70,7 +73,8 @@
     "pinia": "^2.3.1",
     "satellite.js": "^6.0.2",
     "vue": "^3.5.44",
-    "vue-i18n": "^11.4.15"
+    "vue-i18n": "^11.4.15",
+    "maplibre-gl": "^6.16.0"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.14.6",
