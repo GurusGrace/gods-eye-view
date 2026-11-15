@@ -1,0 +1,107 @@
+{
+  "prepared_at_utc": "2026-10-13T17:19:36.548979+00:00",
+  "summary_path": "D:\\Tools\\repos\\gods-eye-view\\docs\\CAREGAP-COMPLETE-HISTORY-2026-10-13.md",
+  "source_count": 20,
+  "sources": [
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\CAREGAP-AI-HANDOFF.md",
+      "bytes": 43764,
+      "sha256": "867e742e046b173bdec5a68f5bb25a4fc66802905d8706f1e07a531c6ad96b12"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-global-facility-sources.md",
+      "bytes": 33802,
+      "sha256": "412ab897a93e944decf216d979f45dae73d5a882a54b7b8d72c66b757945cd06"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-global-hazard-capacity.md",
+      "bytes": 5024,
+      "sha256": "9e9221b0ef9a9a7185f6408192e049b78848598473cc09c848b7021b1af397e5"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-global-plan.md",
+      "bytes": 3253,
+      "sha256": "b88130b6a1bab2cd8dc67413f3f65b1d7786df694efcd6d65ebd32f59661d140"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-integration-plan.md",
+      "bytes": 13573,
+      "sha256": "87449cd676cffce1d29cde473dbaf20df9dbcf5c0796c7b8e9e24568c6800189"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-nepal-phone-stack.md",
+      "bytes": 5943,
+      "sha256": "564bc2eb16a8287486ebfcd61b3cb35b0ba09199207ec0cf2fec52d4feb734a5"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\CAREGAP-PROJECT-LOG.md",
+      "bytes": 19621,
+      "sha256": "e6d1b9e1b7a94e6a678870e524090c102244d261b9503562c5c45744fcde0e70"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-routing-valhalla-status.md",
+      "bytes": 2441,
+      "sha256": "a6b64888883aa290c7dcd13deedc3d7820d26144b637b6e8ab8d81d73908c0f0"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-walkthrough.md",
+      "bytes": 2638,
+      "sha256": "d7017ad1bcc1ad617c2ced808a37c47f519bced131c4f555e4ca409fce20b0ea"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\caregap-work-status.md",
+      "bytes": 133148,
+      "sha256": "724c657867db59ced1c0bc0d5db09ee6c8abdec013e6d4197e5aa6d8517ea5aa"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\GEV-LAYER-INVENTORY.md",
+      "bytes": 7922,
+      "sha256": "aa93db4b491a9b6b1ccae21fc4ae3e6f9691a80598ab03b3f4b8081a3631280d"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\performance\\caregap-bulk-after-2026-10-13.json",
+      "bytes": 19965,
+      "sha256": "e02782768fa2068b19a907cc6ed1215bea7a266aa20d4e55c11e750a6c47f8be"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\performance\\caregap-bulk-before-2026-10-13.json",
+      "bytes": 19948,
+      "sha256": "186b1db8543a445e96e20d09b3a7391eba59a69924d2dfce7ba78bac5d40c4ba"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\performance\\caregap-bulk-current-2026-10-13.json",
+      "bytes": 20394,
+      "sha256": "6e196a85fd321de731972693bf71d6a72b713a537f13b35ed97ff0f092bb1219"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\superpowers\\specs\\2026-10-12-caregap-public-road-camera-matching-design.md",
+      "bytes": 4194,
+      "sha256": "b87465ebc4de87a2fbb9c15d9528efcfbe5cee7831eca50ebd70ea007907f932"
+    },
+    {
+      "path": "D:\\Tools\\repos\\gods-eye-view\\docs\\superpowers\\specs\\2026-10-13-gods-eye-all-layer-performance-and-caregap-visuals-design.md",
+      "bytes": 12222,
+      "sha256": "7688429a26a6dc6616920e5ee59d2efee3d558664cba7b1ef7d40ce93c9f5ce5"
+    },
+    {
+      "path": "D:\\Tools\\repos\\sapphire\\user\\caregap-research\\FULL-PROJECT-REPORT-2026-10-11.md",
+      "bytes": 9627,
+      "sha256": "12f40f17bb717968dc461df0dbcc60598551717214c06bdbb5cf8c1f91311d19"
+    },
+    {
+      "path": "D:\\Tools\\repos\\sapphire\\user\\caregap-research\\public_data_tools\\README.md",
+      "bytes": 5322,
+      "sha256": "f368b9f33bceb701e819c34a212938918710ed8742962150877d9fbc585bcdf9"
+    },
+    {
+      "path": "D:\\Tools\\repos\\sapphire\\user\\caregap-research\\public_data_tools\\VERIFICATION.md",
+      "bytes": 3750,
+      "sha256": "48db17eae397c9d7783491b4b0ff2b5dac2078f3af98417e106a578851281d81"
+    },
+    {
+      "path": "D:\\Tools\\repos\\sapphire\\user\\caregap-research\\STATUS.md",
+      "bytes": 6238,
+      "sha256": "db75424787e45e7c0a4c3c2bd72b88760f209a4355957c5a224dd3dfc20542ee"
+    }
+  ]
+}

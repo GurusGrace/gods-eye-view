@@ -1,0 +1,43 @@
+{
+  "generatedAt": "2026-10-14T07:32:36.823Z",
+  "dataset": "src/data/local_data/hospitals/hospitals.geojsonl",
+  "datasetSha256": "61c3db25a97cf218037bf7756c23a3f2c722ed5a5299a2366c2e3d80514b2b90",
+  "localGeojsonCoreSha256": "69586e876711ced9ff72c85d43156ff9f44a22b18ec13a586a4dcfbc98fa330c",
+  "localGeojsonLodSha256": "579487049db58f92676f5d704e76849876cf1dd3884912f52fa2e7c75dc6144c",
+  "note": "Node/mock-viewer mixed-geometry benchmark (6,487 Point + 811 Polygon + 2 MultiPolygon + 1 LineString = 7,301 features; Cesium expands the 814 non-point features into 818 entities). Does not measure browser GPU/FPS.",
+  "runs": [
+    {
+      "repetition": 1,
+      "totalFeatures": 7301,
+      "bulkPoints": 6487,
+      "preLodShapeEntities": 818,
+      "postLodTotalEntities": 1100,
+      "activationMs": 501.62,
+      "firstLodMs": 116.13,
+      "heapDeltaBytes": 91822240,
+      "analyticalRecords": 7304
+    },
+    {
+      "repetition": 2,
+      "totalFeatures": 7301,
+      "bulkPoints": 6487,
+      "preLodShapeEntities": 818,
+      "postLodTotalEntities": 1100,
+      "activationMs": 577.05,
+      "firstLodMs": 120.47,
+      "heapDeltaBytes": 90730480,
+      "analyticalRecords": 7304
+    },
+    {
+      "repetition": 3,
+      "totalFeatures": 7301,
+      "bulkPoints": 6487,
+      "preLodShapeEntities": 818,
+      "postLodTotalEntities": 1100,
+      "activationMs": 557.77,
+      "firstLodMs": 79.41,
+      "heapDeltaBytes": 90641840,
+      "analyticalRecords": 7304
+    }
+  ]
+}

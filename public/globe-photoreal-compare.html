@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Photoreal 3D vs Cesium — side by side</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070d; font: 12px system-ui; }
+  .row { display: flex; height: 100%; }
+  .pane { position: relative; flex: 1 1 50%; min-width: 0; border-right: 2px solid #16202e; }
+  .pane:last-child { border-right: 0; }
+  .pane iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .tag { position: absolute; z-index: 10; left: 8px; bottom: 8px; color: #dff; background: #000c; padding: 4px 9px; border-radius: 5px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="pane">
+    <iframe id="photoreal" src="./globe-photoreal.html?embed=1&v=3" title="Photoreal 3D tiles"></iframe>
+    <div class="tag">NEW — Google Photorealistic 3D Tiles in three.js · measured 48 fps street level</div>
+  </div>
+  <div class="pane">
+    <iframe id="cesium" src="./index.html?embed=1" title="Cesium app"></iframe>
+    <div class="tag">CURRENT — Cesium app · 2–4 fps on the same view</div>
+  </div>
+</div>
+<script type="module" src="./maplibre/compare.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "verified_at": "2026-10-14T09:52:36.100407+00:00",
+  "generated_at": "2026-10-14T09:51:43Z",
+  "facilities": 1573781,
+  "counts": {
+    "facilities_exposed": 116547,
+    "facilities_severity_ge_0_35": 20591,
+    "people_at_risk_total": 143201766,
+    "catchment_pop_exposed": 705628754,
+    "overview_features": 25000,
+    "china": {
+      "facilities_exposed": 2193,
+      "people_at_risk": 30808225,
+      "quake_facilities": 0,
+      "fire_facilities": 2193,
+      "storm_flood_facilities": 0
+    },
+    "fire_25km": 361221,
+    "storm_flood_inside": 11329,
+    "quake_radius": 653,
+    "cyclone_radius": 0
+  },
+  "source_status": {
+    "usgs": "live",
+    "nhc": "live",
+    "firms_at": "2026-10-14T09:48:08Z",
+    "footprints_mtime": "2026-10-14T09:49:29Z",
+    "lightning": "not used: NOAA nowCOAST lightning is a WMS raster density (Americas/Pacific only), not point events",
+    "fire_heat_filter": {
+      "raw": 81928,
+      "volcano": 345,
+      "urban": 0,
+      "persistent": 0,
+      "kept": 81583
+    }
+  },
+  "hashes": {
+    "caregap-hazard-global.summary.json": "d5f33a822c1ac4f7f2cdb8efc6e991fb23f16adf878214650b2157b4b77719fe",
+    "caregap-hazard-global.geojsonl": "44b959bc86f2f70996c2d3e75cbd5aed8258342293a04db57efc37d6433e2f77",
+    "live-hazards-index.json": "3a4101cc6483ee30a51a6a5c3c76fa0fb5cb3e1232b71e94ba5648de4a7b98ee"
+  },
+  "briefing_records": 10,
+  "lock": "free"
+}

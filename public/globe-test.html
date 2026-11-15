@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Globe A/B test — MapLibre vs Cesium</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070d; color: #dbe7f3; font: 13px ui-monospace, monospace; }
+  #frame { position: absolute; inset: 0; }
+  #frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #panel { position: absolute; z-index: 5; left: 10px; bottom: 10px; right: 10px; max-height: 44%; overflow: auto; background: #060b12ee; border: 1px solid #1c2a3a; border-radius: 8px; padding: 10px 12px; box-sizing: border-box; }
+  body.compare #frame { display: none; }
+  table { border-collapse: collapse; margin-top: 6px; }
+  th, td { border: 1px solid #1c2a3a; padding: 4px 10px; text-align: left; }
+  th { background: #0d1622; color: #9fb6cc; font-weight: 600; }
+  .win { color: #6ee7a8; font-weight: 700; }
+  .lose { color: #f0a4a0; }
+  #status { color: #9fb6cc; }
+  a { color: #7cc4ff; }
+</style>
+</head>
+<body>
+<div id="frame"></div>
+<div id="panel">
+  <div><b>Globe engine A/B test</b> — one engine at a time, same viewport, same gesture.</div>
+  <div id="status">loading…</div>
+  <div id="results"></div>
+</div>
+<script type="module" src="./maplibre/test.js"></script>
+</body>
+</html>

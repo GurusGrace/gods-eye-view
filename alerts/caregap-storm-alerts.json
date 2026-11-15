@@ -1,0 +1,469 @@
+{
+  "schema": "caregap-storm-alerts/1",
+  "generated_at": "2026-11-15T07:29:00.262Z",
+  "started_at": "2026-11-15T07:28:44.700Z",
+  "sources": {
+    "gdacs": {
+      "url": "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC;FL&alertlevel=green;orange;red",
+      "attribution": "GDACS (EC JRC / UN OCHA)",
+      "events_current": 9
+    },
+    "nhc": {
+      "attribution": "NOAA/NWS NHC/CPHC via server/providers/cyclones.js",
+      "storms": 0,
+      "enabled": true
+    },
+    "population": "WorldPop 2020 1km UN-adj (CC BY 4.0) in access-gap-<ISO>-pop 0.05deg cells",
+    "facilities": "OSM/HOT (ODbL) NPL; WHO-GMP/KEMRI SSA MFL (CC0). facility_status unknown"
+  },
+  "method_notes": [
+    "Estimates only. Cells are counted when their centroid falls in the footprint; straight-line access bands, not travel time.",
+    "TC footprint: GDACS wind-buffer polygons (60/90/120 km/h incl. forecast) + uncertainty cone, plus NHC cone where matched; else track buffered by alert-level radius (Green 100 / Orange 200 / Red 300 km).",
+    "FL footprint: GDACS affected-area polygon; else 50 km centroid buffer.",
+    "Countries without an access-gap grid (e.g. USA, CHN, ITA) contribute 0; see detail.grid_countries_checked.",
+    "Facility counts only cover countries with a facility point layer (NPL + SSA); see detail.facility_layer_countries."
+  ],
+  "notes": [],
+  "counts": {
+    "events": 9,
+    "tc": 2,
+    "fl": 7,
+    "with_exposure": 3
+  },
+  "alerts": [
+    {
+      "event_id": "GDACS-FL-1104253",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in Indonesia",
+      "alert_level": "Green",
+      "countries": [
+        "IDN"
+      ],
+      "people_in_desert": 2198425,
+      "people_in_gap": 973462,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-10-24T01:00:00.000Z",
+        "end": "2026-11-14T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          94.7717,
+          1.4587,
+          98.6867,
+          6.2744
+        ],
+        "centroid": [
+          97.0253,
+          4.3685
+        ],
+        "cells_in_desert": 1438,
+        "cells_in_gap": 264,
+        "people_in_desert_hotspots": 38535,
+        "desert_hotspot_cells": 7,
+        "facilities_by_layer": {},
+        "by_country": {
+          "IDN": {
+            "people_in_desert": 2198425,
+            "people_in_gap": 973462,
+            "facilities_exposed": 0
+          }
+        },
+        "grid_countries_checked": [
+          "IDN",
+          "THA"
+        ],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104253&episodeid=22&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-FL-1104283",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in Thailand",
+      "alert_level": "Green",
+      "countries": [
+        "THA"
+      ],
+      "people_in_desert": 11535,
+      "people_in_gap": 113511,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-06T01:00:00.000Z",
+        "end": "2026-11-13T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          98.6276,
+          9.6009,
+          100.0621,
+          11.0339
+        ],
+        "centroid": [
+          99.0078,
+          10.3783
+        ],
+        "cells_in_desert": 18,
+        "cells_in_gap": 89,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {
+          "THA": {
+            "people_in_desert": 11535,
+            "people_in_gap": 113511,
+            "facilities_exposed": 0
+          }
+        },
+        "grid_countries_checked": [
+          "THA"
+        ],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104283&episodeid=2&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-FL-1104280",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in Myanmar",
+      "alert_level": "Green",
+      "countries": [
+        "MMR",
+        "THA"
+      ],
+      "people_in_desert": 759,
+      "people_in_gap": 1090,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-10T01:00:00.000Z",
+        "end": "2026-11-12T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          96.1511,
+          19.2993,
+          101.1701,
+          24.1591
+        ],
+        "centroid": [
+          98.0098,
+          21.5122
+        ],
+        "cells_in_desert": 6,
+        "cells_in_gap": 5,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {
+          "THA": {
+            "people_in_desert": 759,
+            "people_in_gap": 1090,
+            "facilities_exposed": 0
+          }
+        },
+        "grid_countries_checked": [
+          "IND",
+          "THA"
+        ],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104280&episodeid=1&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-FL-1104220",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in Italy",
+      "alert_level": "Green",
+      "countries": [
+        "ITA"
+      ],
+      "people_in_desert": 0,
+      "people_in_gap": 0,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-10-07T01:00:00.000Z",
+        "end": "2026-11-15T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          12.0898,
+          43.4794,
+          12.1651,
+          43.5358
+        ],
+        "centroid": [
+          12.1155,
+          43.4984
+        ],
+        "cells_in_desert": 0,
+        "cells_in_gap": 0,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {},
+        "grid_countries_checked": [],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104220&episodeid=21&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-FL-1104270",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in France",
+      "alert_level": "Green",
+      "countries": [
+        "FRA"
+      ],
+      "people_in_desert": 0,
+      "people_in_gap": 0,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-04T01:00:00.000Z",
+        "end": "2026-11-14T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          6.8786,
+          42.2032,
+          9.2118,
+          43.7608
+        ],
+        "centroid": [
+          6.9359,
+          43.5439
+        ],
+        "cells_in_desert": 0,
+        "cells_in_gap": 0,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {},
+        "grid_countries_checked": [],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104270&episodeid=4&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-FL-1104271",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in Vietnam",
+      "alert_level": "Green",
+      "countries": [
+        "VNM"
+      ],
+      "people_in_desert": 0,
+      "people_in_gap": 0,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-06T01:00:00.000Z",
+        "end": "2026-11-13T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          105.851,
+          21.0087,
+          105.8562,
+          21.0138
+        ],
+        "centroid": [
+          105.8529,
+          21.011
+        ],
+        "cells_in_desert": 0,
+        "cells_in_gap": 0,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {},
+        "grid_countries_checked": [
+          "VNM"
+        ],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104271&episodeid=6&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-TC-1001348",
+      "source": "GDACS",
+      "type": "TC",
+      "name": "Tropical Cyclone PENA-26",
+      "alert_level": "Green",
+      "countries": [],
+      "people_in_desert": 0,
+      "people_in_gap": 0,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-06T21:00:00.000Z",
+        "end": "2026-11-12T15:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_wind_buffers",
+        "footprint_sources": [
+          "gdacs_wind_buffer",
+          "gdacs_uncertainty_cone"
+        ],
+        "footprint_bbox": [
+          -173.6537,
+          8.132,
+          -149.4198,
+          13.535
+        ],
+        "centroid": [
+          -173.4,
+          9.8
+        ],
+        "cells_in_desert": 0,
+        "cells_in_gap": 0,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {},
+        "grid_countries_checked": [],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1001348&episodeid=24&eventtype=TC"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-FL-1104276",
+      "source": "GDACS",
+      "type": "FL",
+      "name": "Flood in Portugal",
+      "alert_level": "Green",
+      "countries": [
+        "PRT"
+      ],
+      "people_in_desert": 0,
+      "people_in_gap": 0,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-07T01:00:00.000Z",
+        "end": "2026-11-12T01:00:00.000Z",
+        "basis": "gdacs_episode_dates"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_affected_area",
+        "footprint_sources": [
+          "gdacs_affected_area"
+        ],
+        "footprint_bbox": [
+          -8.9971,
+          36.96,
+          -7.3949,
+          37.5291
+        ],
+        "centroid": [
+          -8.1508,
+          37.2448
+        ],
+        "cells_in_desert": 0,
+        "cells_in_gap": 0,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {},
+        "grid_countries_checked": [],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1104276&episodeid=3&eventtype=FL"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    },
+    {
+      "event_id": "GDACS-TC-1001347",
+      "source": "GDACS",
+      "type": "TC",
+      "name": "Tropical Cyclone CEMPAKA-26",
+      "alert_level": "Green",
+      "countries": [
+        "JPN"
+      ],
+      "people_in_desert": 0,
+      "people_in_gap": 0,
+      "facilities_exposed": 0,
+      "forecast_window": {
+        "start": "2026-11-06T06:00:00.000Z",
+        "end": "2026-11-12T12:00:00.000Z",
+        "basis": "gdacs_forecast_polygons"
+      },
+      "status": "pending_human_review",
+      "detail": {
+        "footprint_method": "gdacs_wind_buffers",
+        "footprint_sources": [
+          "gdacs_wind_buffer",
+          "gdacs_uncertainty_cone"
+        ],
+        "footprint_bbox": [
+          133.257,
+          17.999,
+          174.1454,
+          39.703
+        ],
+        "centroid": [
+          154.1,
+          30.2
+        ],
+        "cells_in_desert": 0,
+        "cells_in_gap": 0,
+        "people_in_desert_hotspots": 0,
+        "desert_hotspot_cells": 0,
+        "facilities_by_layer": {},
+        "by_country": {},
+        "grid_countries_checked": [],
+        "facility_layer_countries": [],
+        "report_url": "https://www.gdacs.org/report.aspx?eventid=1001347&episodeid=22&eventtype=TC"
+      },
+      "generated_at": "2026-11-15T07:29:00.262Z"
+    }
+  ]
+}

@@ -1,0 +1,450 @@
+{
+ "title": "Gurdwaras mapped in OpenStreetMap, by country",
+ "source": "OpenStreetMap contributors, via the QLever OSM-planet SPARQL endpoint (qlever.dev/api/osm-planet); objects tagged amenity=place_of_worship + religion=sikh (nodes, ways, relations)",
+ "license": "ODbL 1.0 - (c) OpenStreetMap contributors",
+ "countryBoundaries": "Natural Earth 1:10m Admin 0 countries (public domain), point-in-polygon on each object's position",
+ "retrieved": "2026-10-31",
+ "crossCheck": "taginfo.openstreetmap.org reported 2,194 objects with religion=sikh on 2026-10-31 (all amenities)",
+ "note": "Counts are what volunteers have mapped in OpenStreetMap as of 2026-10-31, not official totals. Coverage is uneven, especially in India.",
+ "total": 1970,
+ "unassigned": 0,
+ "objectTypes": {
+  "node": 879,
+  "relation": 14,
+  "way": 1077
+ },
+ "countries": [
+  {
+   "iso3": "IND",
+   "iso2": "IN",
+   "country": "India",
+   "count": 1258,
+   "lon": 75.7967,
+   "lat": 30.6151
+  },
+  {
+   "iso3": "GBR",
+   "iso2": "GB",
+   "country": "United Kingdom",
+   "count": 207,
+   "lon": -1.4531,
+   "lat": 52.4958
+  },
+  {
+   "iso3": "USA",
+   "iso2": "US",
+   "country": "United States of America",
+   "count": 113,
+   "lon": -89.5004,
+   "lat": 39.6834
+  },
+  {
+   "iso3": "CAN",
+   "iso2": "CA",
+   "country": "Canada",
+   "count": 89,
+   "lon": -114.206,
+   "lat": 49.1314
+  },
+  {
+   "iso3": "MYS",
+   "iso2": "MY",
+   "country": "Malaysia",
+   "count": 70,
+   "lon": 101.6314,
+   "lat": 4.2135
+  },
+  {
+   "iso3": "PAK",
+   "iso2": "PK",
+   "country": "Pakistan",
+   "count": 36,
+   "lon": 74.249,
+   "lat": 31.5786
+  },
+  {
+   "iso3": "AUS",
+   "iso2": "AU",
+   "country": "Australia",
+   "count": 31,
+   "lon": 150.6739,
+   "lat": -33.7607
+  },
+  {
+   "iso3": "DEU",
+   "iso2": "DE",
+   "country": "Germany",
+   "count": 24,
+   "lon": 8.7924,
+   "lat": 50.9484
+  },
+  {
+   "iso3": "NZL",
+   "iso2": "NZ",
+   "country": "New Zealand",
+   "count": 15,
+   "lon": 174.9458,
+   "lat": -37.7137
+  },
+  {
+   "iso3": "BEL",
+   "iso2": "BE",
+   "country": "Belgium",
+   "count": 9,
+   "lon": 5.1893,
+   "lat": 50.8666
+  },
+  {
+   "iso3": "NLD",
+   "iso2": "NL",
+   "country": "Netherlands",
+   "count": 9,
+   "lon": 4.849,
+   "lat": 52.3454
+  },
+  {
+   "iso3": "PHL",
+   "iso2": "PH",
+   "country": "Philippines",
+   "count": 9,
+   "lon": 121.1015,
+   "lat": 14.3291
+  },
+  {
+   "iso3": "KEN",
+   "iso2": "KE",
+   "country": "Kenya",
+   "count": 7,
+   "lon": 36.7958,
+   "lat": -1.2557
+  },
+  {
+   "iso3": "THA",
+   "iso2": "TH",
+   "country": "Thailand",
+   "count": 7,
+   "lon": 100.5013,
+   "lat": 13.744
+  },
+  {
+   "iso3": "ITA",
+   "iso2": "IT",
+   "country": "Italy",
+   "count": 6,
+   "lon": 11.3301,
+   "lat": 45.5284
+  },
+  {
+   "iso3": "ESP",
+   "iso2": "ES",
+   "country": "Spain",
+   "count": 6,
+   "lon": 2.1693,
+   "lat": 41.3801
+  },
+  {
+   "iso3": "AUT",
+   "iso2": "AT",
+   "country": "Austria",
+   "count": 5,
+   "lon": 16.3354,
+   "lat": 48.1826
+  },
+  {
+   "iso3": "MMR",
+   "iso2": "MM",
+   "country": "Myanmar",
+   "count": 5,
+   "lon": 96.4999,
+   "lat": 20.6359
+  },
+  {
+   "iso3": "SGP",
+   "iso2": "SG",
+   "country": "Singapore",
+   "count": 5,
+   "lon": 103.847,
+   "lat": 1.3038
+  },
+  {
+   "iso3": "BGD",
+   "iso2": "BD",
+   "country": "Bangladesh",
+   "count": 4,
+   "lon": 90.4138,
+   "lat": 23.7336
+  },
+  {
+   "iso3": "NPL",
+   "iso2": "NP",
+   "country": "Nepal",
+   "count": 4,
+   "lon": 81.6544,
+   "lat": 28.0189
+  },
+  {
+   "iso3": "IDN",
+   "iso2": "ID",
+   "country": "Indonesia",
+   "count": 4,
+   "lon": 106.8373,
+   "lat": -6.1187
+  },
+  {
+   "iso3": "TZA",
+   "iso2": "TZ",
+   "country": "Tanzania",
+   "count": 3,
+   "lon": 35.6985,
+   "lat": -7.7423
+  },
+  {
+   "iso3": "JPN",
+   "iso2": "JP",
+   "country": "Japan",
+   "count": 3,
+   "lon": 138.7164,
+   "lat": 35.6396
+  },
+  {
+   "iso3": "UGA",
+   "iso2": "UG",
+   "country": "Uganda",
+   "count": 3,
+   "lon": 32.4692,
+   "lat": 0.3167
+  },
+  {
+   "iso3": "AFG",
+   "iso2": "AF",
+   "country": "Afghanistan",
+   "count": 3,
+   "lon": 69.135,
+   "lat": 34.4311
+  },
+  {
+   "iso3": "OMN",
+   "iso2": "OM",
+   "country": "Oman",
+   "count": 2,
+   "lon": 58.3758,
+   "lat": 23.5722
+  },
+  {
+   "iso3": "FJI",
+   "iso2": "FJ",
+   "country": "Fiji",
+   "count": 2,
+   "lon": 178.4411,
+   "lat": -17.6067
+  },
+  {
+   "iso3": "ARE",
+   "iso2": "AE",
+   "country": "United Arab Emirates",
+   "count": 2,
+   "lon": 55.1136,
+   "lat": 25.0274
+  },
+  {
+   "iso3": "LKA",
+   "iso2": "LK",
+   "country": "Sri Lanka",
+   "count": 2,
+   "lon": 81.7833,
+   "lat": 7.5839
+  },
+  {
+   "iso3": "VNM",
+   "iso2": "VN",
+   "country": "Vietnam",
+   "count": 2,
+   "lon": 108.3255,
+   "lat": 15.8809
+  },
+  {
+   "iso3": "KOR",
+   "iso2": "KR",
+   "country": "South Korea",
+   "count": 2,
+   "lon": 127.1304,
+   "lat": 37.8186
+  },
+  {
+   "iso3": "FRA",
+   "iso2": "FR",
+   "country": "France",
+   "count": 2,
+   "lon": 2.4358,
+   "lat": 48.9108
+  },
+  {
+   "iso3": "SVK",
+   "iso2": "SK",
+   "country": "Slovakia",
+   "count": 1,
+   "lon": 17.1483,
+   "lat": 48.1483
+  },
+  {
+   "iso3": "POL",
+   "iso2": "PL",
+   "country": "Poland",
+   "count": 1,
+   "lon": 20.9335,
+   "lat": 52.1621
+  },
+  {
+   "iso3": "BRA",
+   "iso2": "BR",
+   "country": "Brazil",
+   "count": 1,
+   "lon": -35.4287,
+   "lat": -6.0466
+  },
+  {
+   "iso3": "BWA",
+   "iso2": "BW",
+   "country": "Botswana",
+   "count": 1,
+   "lon": 25.8853,
+   "lat": -24.6323
+  },
+  {
+   "iso3": "COL",
+   "iso2": "CO",
+   "country": "Colombia",
+   "count": 1,
+   "lon": -75.926,
+   "lat": 4.6972
+  },
+  {
+   "iso3": "RUS",
+   "iso2": "RU",
+   "country": "Russia",
+   "count": 1,
+   "lon": 37.6234,
+   "lat": 55.6801
+  },
+  {
+   "iso3": "MEX",
+   "iso2": "MX",
+   "country": "Mexico",
+   "count": 1,
+   "lon": -96.2259,
+   "lat": 19.2069
+  },
+  {
+   "iso3": "ZMB",
+   "iso2": "ZM",
+   "country": "Zambia",
+   "count": 1,
+   "lon": 28.3104,
+   "lat": -15.3829
+  },
+  {
+   "iso3": "ARG",
+   "iso2": "AR",
+   "country": "Argentina",
+   "count": 1,
+   "lon": -64.216,
+   "lat": -31.4044
+  },
+  {
+   "iso3": "IRQ",
+   "iso2": "IQ",
+   "country": "Iraq",
+   "count": 1,
+   "lon": 45.2579,
+   "lat": 31.3045
+  },
+  {
+   "iso3": "ZAF",
+   "iso2": "ZA",
+   "country": "South Africa",
+   "count": 1,
+   "lon": 29.7878,
+   "lat": -28.5754
+  },
+  {
+   "iso3": "FIN",
+   "iso2": "FI",
+   "country": "Finland",
+   "count": 1,
+   "lon": 25.0792,
+   "lat": 60.3465
+  },
+  {
+   "iso3": "PRT",
+   "iso2": "PT",
+   "country": "Portugal",
+   "count": 1,
+   "lon": -9.3773,
+   "lat": 38.9105
+  },
+  {
+   "iso3": "CHE",
+   "iso2": "CH",
+   "country": "Switzerland",
+   "count": 1,
+   "lon": 7.7808,
+   "lat": 47.2034
+  },
+  {
+   "iso3": "IRL",
+   "iso2": "IE",
+   "country": "Ireland",
+   "count": 1,
+   "lon": -6.2234,
+   "lat": 53.3318
+  },
+  {
+   "iso3": "SWE",
+   "iso2": "SE",
+   "country": "Sweden",
+   "count": 1,
+   "lon": 17.9179,
+   "lat": 59.2193
+  },
+  {
+   "iso3": "HKG",
+   "iso2": "HK",
+   "country": "Hong Kong",
+   "count": 1,
+   "lon": 114.1779,
+   "lat": 22.2745
+  },
+  {
+   "iso3": "PER",
+   "iso2": "PE",
+   "country": "Peru",
+   "count": 1,
+   "lon": -72.1872,
+   "lat": -16.355
+  },
+  {
+   "iso3": "GRC",
+   "iso2": "GR",
+   "country": "Greece",
+   "count": 1,
+   "lon": 23.5834,
+   "lat": 38.3402
+  },
+  {
+   "iso3": "BTN",
+   "iso2": "BT",
+   "country": "Bhutan",
+   "count": 1,
+   "lon": 89.3761,
+   "lat": 26.8615
+  },
+  {
+   "iso3": "NOR",
+   "iso2": "NO",
+   "country": "Norway",
+   "count": 1,
+   "lon": 10.835,
+   "lat": 59.9247
+  }
+ ]
+}

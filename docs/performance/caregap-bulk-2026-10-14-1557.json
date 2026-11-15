@@ -1,0 +1,816 @@
+{
+  "schema": "gev-local-bulk-activation-benchmark/1",
+  "generatedAt": "2026-10-14T15:56:20.582Z",
+  "scope": "Node fixture timing with real Cesium values and a mock viewer; no GPU/browser/FPS claim.",
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "node": "v24.18.1",
+    "cpuModel": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx  ",
+    "logicalCpuCount": 8,
+    "totalMemoryBytes": 19261304832,
+    "gcExposed": true
+  },
+  "sourceFingerprint": {
+    "gitHead": "591f299d11f38a612629a274463196d57ae3862e",
+    "localGeojsonCoreSha256": "6b3fe4ad03333f335a3975f4702691dc69acd90888c4b4ba5e3bf3ee8d42cfd8",
+    "localGeojsonLodSha256": "579487049db58f92676f5d704e76849876cf1dd3884912f52fa2e7c75dc6144c",
+    "benchmarkScriptSha256": "f9098e007c60dd8682b0f1c211852f9f32bfcea1b26c2877b437f0b870c6a6f2",
+    "selector": "bounded-worst-first-heap-top-k/1"
+  },
+  "featureSizes": [
+    6000,
+    25000,
+    50000
+  ],
+  "repetitions": 3,
+  "warmupsPerSize": 1,
+  "selectorComparison": [
+    {
+      "candidateCount": 6000,
+      "inViewCount": 4000,
+      "cameraHeightM": 1000000,
+      "activeBudget": 200,
+      "warmups": 3,
+      "repetitions": 12,
+      "fullSortMedianMs": 5.34,
+      "fullSortP95Ms": 6.21,
+      "boundedTopKMedianMs": 2.03,
+      "boundedTopKP95Ms": 4.96,
+      "medianSpeedupPercent": 62,
+      "exactSelectedIdsMatch": true
+    },
+    {
+      "candidateCount": 25000,
+      "inViewCount": 16666,
+      "cameraHeightM": 1000000,
+      "activeBudget": 200,
+      "warmups": 3,
+      "repetitions": 12,
+      "fullSortMedianMs": 20.84,
+      "fullSortP95Ms": 28.41,
+      "boundedTopKMedianMs": 8.07,
+      "boundedTopKP95Ms": 13.3,
+      "medianSpeedupPercent": 61.3,
+      "exactSelectedIdsMatch": true
+    },
+    {
+      "candidateCount": 50000,
+      "inViewCount": 33333,
+      "cameraHeightM": 1000000,
+      "activeBudget": 200,
+      "warmups": 3,
+      "repetitions": 12,
+      "fullSortMedianMs": 38.72,
+      "fullSortP95Ms": 58.41,
+      "boundedTopKMedianMs": 18.18,
+      "boundedTopKP95Ms": 24.82,
+      "medianSpeedupPercent": 53,
+      "exactSelectedIdsMatch": true
+    }
+  ],
+  "summaries": [
+    {
+      "featureCount": 6000,
+      "repetitions": 3,
+      "activationMs": {
+        "min": 78.66,
+        "median": 81.3,
+        "max": 98.32
+      },
+      "fetchMs": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "parseMs": {
+        "min": 16,
+        "median": 21,
+        "max": 24
+      },
+      "buildMs": {
+        "min": 60,
+        "median": 60,
+        "max": 71
+      },
+      "firstLodSelectionMs": {
+        "min": 35.49,
+        "median": 39.19,
+        "max": 45.21
+      },
+      "moveReselectionMs": {
+        "min": 9.8,
+        "median": 13.51,
+        "max": 14.51
+      },
+      "firstLodCandidateScanMs": {
+        "min": 5.89,
+        "median": 6.23,
+        "max": 6.8
+      },
+      "firstLodSelectionPhaseMs": {
+        "min": 4.38,
+        "median": 5.24,
+        "max": 6.97
+      },
+      "firstLodPublishPhaseMs": {
+        "min": 4.09,
+        "median": 7.53,
+        "max": 8.85
+      },
+      "moveCandidateScanMs": {
+        "min": 2.34,
+        "median": 4.53,
+        "max": 5.44
+      },
+      "moveSelectionPhaseMs": {
+        "min": 2.16,
+        "median": 4.24,
+        "max": 5.03
+      },
+      "movePublishPhaseMs": {
+        "min": 1.65,
+        "median": 1.94,
+        "max": 2.59
+      },
+      "heapDeltaBytes": {
+        "min": 11548664,
+        "median": 11569600,
+        "max": 11577800
+      },
+      "bulkMarkerCount": 6000,
+      "bulkMarkerKind": "billboard-glyph",
+      "materializedEntitiesAfterLod": [
+        200,
+        200,
+        200
+      ],
+      "lodWalked": [
+        200,
+        200,
+        200
+      ],
+      "lodTotal": [
+        6000,
+        6000,
+        6000
+      ]
+    },
+    {
+      "featureCount": 25000,
+      "repetitions": 3,
+      "activationMs": {
+        "min": 308.35,
+        "median": 311.21,
+        "max": 355.89
+      },
+      "fetchMs": {
+        "min": 0,
+        "median": 0,
+        "max": 0
+      },
+      "parseMs": {
+        "min": 61,
+        "median": 66,
+        "max": 72
+      },
+      "buildMs": {
+        "min": 240,
+        "median": 249,
+        "max": 283
+      },
+      "firstLodSelectionMs": {
+        "min": 55.05,
+        "median": 59.32,
+        "max": 75.91
+      },
+      "moveReselectionMs": {
+        "min": 23.65,
+        "median": 26.81,
+        "max": 31.39
+      },
+      "firstLodCandidateScanMs": {
+        "min": 19.64,
+        "median": 20.87,
+        "max": 25.12
+      },
+      "firstLodSelectionPhaseMs": {
+        "min": 7.68,
+        "median": 8.4,
+        "max": 9.93
+      },
+      "firstLodPublishPhaseMs": {
+        "min": 12.26,
+        "median": 12.76,
+        "max": 18.31
+      },
+      "moveCandidateScanMs": {
+        "min": 8.18,
+        "median": 9.55,
+        "max": 11.88
+      },
+      "moveSelectionPhaseMs": {
+        "min": 9.73,
+        "median": 10.03,
+        "max": 10.9
+      },
+      "movePublishPhaseMs": {
+        "min": 3.23,
+        "median": 3.34,
+        "max": 5.87
+      },
+      "heapDeltaBytes": {
+        "min": 48092896,
+        "median": 48097568,
+        "max": 48098544
+      },
+      "bulkMarkerCount": 25000,
+      "bulkMarkerKind": "billboard-glyph",
+      "materializedEntitiesAfterLod": [
+        200,
+        200,
+        200
+      ],
+      "lodWalked": [
+        200,
+        200,
+        200
+      ],
+      "lodTotal": [
+        25000,
+        25000,
+        25000
+      ]
+    },
+    {
+      "featureCount": 50000,
+      "repetitions": 3,
+      "activationMs": {
+        "min": 529.35,
+        "median": 569.13,
+        "max": 573.1
+      },
+      "fetchMs": {
+        "min": 0,
+        "median": 0,
+        "max": 1
+      },
+      "parseMs": {
+        "min": 124,
+        "median": 147,
+        "max": 159
+      },
+      "buildMs": {
+        "min": 404,
+        "median": 410,
+        "max": 425
+      },
+      "firstLodSelectionMs": {
+        "min": 107.32,
+        "median": 124.88,
+        "max": 135.65
+      },
+      "moveReselectionMs": {
+        "min": 39.01,
+        "median": 43.88,
+        "max": 53.45
+      },
+      "firstLodCandidateScanMs": {
+        "min": 41.47,
+        "median": 51.51,
+        "max": 56.62
+      },
+      "firstLodSelectionPhaseMs": {
+        "min": 21.4,
+        "median": 22.03,
+        "max": 25.11
+      },
+      "firstLodPublishPhaseMs": {
+        "min": 25.06,
+        "median": 28.22,
+        "max": 30.22
+      },
+      "moveCandidateScanMs": {
+        "min": 15.68,
+        "median": 16.93,
+        "max": 19.33
+      },
+      "moveSelectionPhaseMs": {
+        "min": 16.8,
+        "median": 20.67,
+        "max": 25.46
+      },
+      "movePublishPhaseMs": {
+        "min": 4.42,
+        "median": 4.64,
+        "max": 6.11
+      },
+      "heapDeltaBytes": {
+        "min": 64054728,
+        "median": 64063248,
+        "max": 64063912
+      },
+      "bulkMarkerCount": 50000,
+      "bulkMarkerKind": "point-primitive",
+      "materializedEntitiesAfterLod": [
+        200,
+        200,
+        200
+      ],
+      "lodWalked": [
+        200,
+        200,
+        200
+      ],
+      "lodTotal": [
+        50000,
+        50000,
+        50000
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "featureCount": 6000,
+      "repetition": 1,
+      "fixtureBytes": 1088927,
+      "activationMs": 98.32,
+      "buildPhases": {
+        "totalMs": 96,
+        "fetchMs": 0,
+        "parseMs": 24,
+        "buildMs": 71,
+        "loggedFeatureCount": 6000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 6000,
+      "bulkMarkerKind": "billboard-glyph",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 45.21,
+      "firstLod": {
+        "total": 6000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 6.229499999999916,
+          "selection": 6.973899999999958,
+          "publish": 7.533699999999953,
+          "total": 20.737099999999828
+        }
+      },
+      "moveReselectionMs": 13.51,
+      "moveLod": {
+        "total": 6000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 4.528600000000097,
+          "selection": 4.240600000000086,
+          "publish": 1.9430999999999585,
+          "total": 10.712300000000141
+        }
+      },
+      "heapAfterActivationBytes": 54909776,
+      "heapDeltaBytes": 11548664,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 6000,
+      "repetition": 2,
+      "fixtureBytes": 1088927,
+      "activationMs": 78.66,
+      "buildPhases": {
+        "totalMs": 76,
+        "fetchMs": 0,
+        "parseMs": 16,
+        "buildMs": 60,
+        "loggedFeatureCount": 6000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 6000,
+      "bulkMarkerKind": "billboard-glyph",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 35.49,
+      "firstLod": {
+        "total": 6000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 5.885600000000068,
+          "selection": 5.235699999999724,
+          "publish": 4.093200000000252,
+          "total": 15.214500000000044
+        }
+      },
+      "moveReselectionMs": 14.51,
+      "moveLod": {
+        "total": 6000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 5.436700000000201,
+          "selection": 5.029199999999946,
+          "publish": 1.646600000000035,
+          "total": 12.112500000000182
+        }
+      },
+      "heapAfterActivationBytes": 54934712,
+      "heapDeltaBytes": 11577800,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 6000,
+      "repetition": 3,
+      "fixtureBytes": 1088927,
+      "activationMs": 81.3,
+      "buildPhases": {
+        "totalMs": 81,
+        "fetchMs": 0,
+        "parseMs": 21,
+        "buildMs": 60,
+        "loggedFeatureCount": 6000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 6000,
+      "bulkMarkerKind": "billboard-glyph",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 39.19,
+      "firstLod": {
+        "total": 6000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 6.798999999999978,
+          "selection": 4.384300000000167,
+          "publish": 8.848999999999705,
+          "total": 20.03229999999985
+        }
+      },
+      "moveReselectionMs": 9.8,
+      "moveLod": {
+        "total": 6000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 2.342999999999847,
+          "selection": 2.1644999999998618,
+          "publish": 2.585199999999986,
+          "total": 7.092699999999695
+        }
+      },
+      "heapAfterActivationBytes": 54990832,
+      "heapDeltaBytes": 11569600,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 25000,
+      "repetition": 1,
+      "fixtureBytes": 4579854,
+      "activationMs": 308.35,
+      "buildPhases": {
+        "totalMs": 306,
+        "fetchMs": 0,
+        "parseMs": 66,
+        "buildMs": 240,
+        "loggedFeatureCount": 25000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 25000,
+      "bulkMarkerKind": "billboard-glyph",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 55.05,
+      "firstLod": {
+        "total": 25000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 19.635699999999815,
+          "selection": 7.683399999999892,
+          "publish": 12.261199999999917,
+          "total": 39.580299999999625
+        }
+      },
+      "moveReselectionMs": 31.39,
+      "moveLod": {
+        "total": 25000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 11.882700000000114,
+          "selection": 9.72649999999976,
+          "publish": 5.865600000000086,
+          "total": 27.47479999999996
+        }
+      },
+      "heapAfterActivationBytes": 95090832,
+      "heapDeltaBytes": 48092896,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 25000,
+      "repetition": 2,
+      "fixtureBytes": 4579854,
+      "activationMs": 355.89,
+      "buildPhases": {
+        "totalMs": 355,
+        "fetchMs": 0,
+        "parseMs": 72,
+        "buildMs": 283,
+        "loggedFeatureCount": 25000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 25000,
+      "bulkMarkerKind": "billboard-glyph",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 59.32,
+      "firstLod": {
+        "total": 25000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 20.86660000000029,
+          "selection": 8.400399999999536,
+          "publish": 12.761900000000423,
+          "total": 42.02890000000025
+        }
+      },
+      "moveReselectionMs": 23.65,
+      "moveLod": {
+        "total": 25000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 8.18159999999989,
+          "selection": 10.03020000000015,
+          "publish": 3.3419999999996435,
+          "total": 21.553799999999683
+        }
+      },
+      "heapAfterActivationBytes": 95138048,
+      "heapDeltaBytes": 48097568,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 25000,
+      "repetition": 3,
+      "fixtureBytes": 4579854,
+      "activationMs": 311.21,
+      "buildPhases": {
+        "totalMs": 310,
+        "fetchMs": 0,
+        "parseMs": 61,
+        "buildMs": 249,
+        "loggedFeatureCount": 25000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 25000,
+      "bulkMarkerKind": "billboard-glyph",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 75.91,
+      "firstLod": {
+        "total": 25000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 25.1238000000003,
+          "selection": 9.927800000000389,
+          "publish": 18.307699999999386,
+          "total": 53.359300000000076
+        }
+      },
+      "moveReselectionMs": 26.81,
+      "moveLod": {
+        "total": 25000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 9.548899999999776,
+          "selection": 10.899699999999939,
+          "publish": 3.232600000000275,
+          "total": 23.68119999999999
+        }
+      },
+      "heapAfterActivationBytes": 95138840,
+      "heapDeltaBytes": 48098544,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 50000,
+      "repetition": 1,
+      "fixtureBytes": 9188679,
+      "activationMs": 573.1,
+      "buildPhases": {
+        "totalMs": 573,
+        "fetchMs": 1,
+        "parseMs": 147,
+        "buildMs": 425,
+        "loggedFeatureCount": 50000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 50000,
+      "bulkMarkerKind": "point-primitive",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 107.32,
+      "firstLod": {
+        "total": 50000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 41.472099999999955,
+          "selection": 22.02980000000025,
+          "publish": 25.059400000000096,
+          "total": 88.5613000000003
+        }
+      },
+      "moveReselectionMs": 53.45,
+      "moveLod": {
+        "total": 50000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 19.33100000000013,
+          "selection": 25.461899999999332,
+          "publish": 6.10990000000038,
+          "total": 50.90279999999984
+        }
+      },
+      "heapAfterActivationBytes": 115797112,
+      "heapDeltaBytes": 64063248,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 50000,
+      "repetition": 2,
+      "fixtureBytes": 9188679,
+      "activationMs": 529.35,
+      "buildPhases": {
+        "totalMs": 529,
+        "fetchMs": 0,
+        "parseMs": 124,
+        "buildMs": 404,
+        "loggedFeatureCount": 50000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 50000,
+      "bulkMarkerKind": "point-primitive",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 124.88,
+      "firstLod": {
+        "total": 50000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 51.50810000000092,
+          "selection": 21.402899999999136,
+          "publish": 28.220400000000154,
+          "total": 101.13140000000021
+        }
+      },
+      "moveReselectionMs": 39.01,
+      "moveLod": {
+        "total": 50000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 15.682200000001103,
+          "selection": 16.80319999999847,
+          "publish": 4.643600000001243,
+          "total": 37.129000000000815
+        }
+      },
+      "heapAfterActivationBytes": 115802552,
+      "heapDeltaBytes": 64063912,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    },
+    {
+      "featureCount": 50000,
+      "repetition": 3,
+      "fixtureBytes": 9188679,
+      "activationMs": 569.13,
+      "buildPhases": {
+        "totalMs": 569,
+        "fetchMs": 0,
+        "parseMs": 159,
+        "buildMs": 410,
+        "loggedFeatureCount": 50000
+      },
+      "primitiveCount": 1,
+      "bulkMarkerCount": 50000,
+      "bulkMarkerKind": "point-primitive",
+      "entityCountBeforeLod": 0,
+      "materializedEntities": 200,
+      "firstLodSelectionMs": 135.65,
+      "firstLod": {
+        "total": 50000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 56.61830000000009,
+          "selection": 25.113800000000992,
+          "publish": 30.22320000000036,
+          "total": 111.95530000000144
+        }
+      },
+      "moveReselectionMs": 43.88,
+      "moveLod": {
+        "total": 50000,
+        "active": 200,
+        "budgetLimit": 200,
+        "computed": true,
+        "walked": 200,
+        "overlayEntryCount": 200,
+        "phaseTimesMs": {
+          "candidateScan": 16.926000000001295,
+          "selection": 20.672999999998865,
+          "publish": 4.421500000000378,
+          "total": 42.02050000000054
+        }
+      },
+      "heapAfterActivationBytes": 115805664,
+      "heapDeltaBytes": 64054728,
+      "gcAvailable": true,
+      "selectedEntityCount": 200,
+      "clickHandlerRegistered": true
+    }
+  ],
+  "limitations": [
+    "Synthetic point fixtures do not include live upstream latency, browser rendering, GPU work or production data parsing costs beyond JSONL parsing.",
+    "Heap deltas are Node-process estimates and do not include browser/GPU/native Cesium allocations.",
+    "Use the approved browser sampler for hardware-rendered all-layer FPS and WebGL measurements."
+  ]
+}

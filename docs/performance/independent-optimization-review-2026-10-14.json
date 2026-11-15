@@ -1,0 +1,47 @@
+{
+  "schema": "gev-independent-optimization-review/1",
+  "generatedAt": "2026-10-14T07:15:04.8321881Z",
+  "scope": "Independent source and Node/mock-viewer review; no browser, GPU, hardware FPS, or all-40-live-layer claim",
+  "cancellationVerdict": "PASS",
+  "testCommand": "node --test src/data/localGeojsonBulk.test.mjs src/data/localGeojsonLifecycle.test.mjs src/data/localGeojsonLod.test.mjs",
+  "testsPassed": 47,
+  "testsFailed": 0,
+  "sourceSha256": "69586e876711ced9ff72c85d43156ff9f44a22b18ec13a586a4dcfbc98fa330c",
+  "testImprovements": [
+    "Nonempty late polygon parsed source is cleared after destroy; zero copied entities asserted",
+    "No late context records or scene sources/primitives; count zero and loading false",
+    "Lifecycle stats expectations updated for existing loading:false field"
+  ],
+  "codeChanges": "No production changes; only directly related test improvements",
+  "benchmarkPath": "docs/performance/independent-optimization-bulk-2026-10-14.json",
+  "benchmarkGeneratedAt": "2026-10-14T07:14:19.239Z",
+  "benchmarkFingerprint": {
+    "gitHead": "591f299d11f38a612629a274463196d57ae3862e",
+    "localGeojsonCoreSha256": "69586e876711ced9ff72c85d43156ff9f44a22b18ec13a586a4dcfbc98fa330c",
+    "localGeojsonLodSha256": "579487049db58f92676f5d704e76849876cf1dd3884912f52fa2e7c75dc6144c",
+    "benchmarkScriptSha256": "f9098e007c60dd8682b0f1c211852f9f32bfcea1b26c2877b437f0b870c6a6f2",
+    "selector": "bounded-worst-first-heap-top-k/1"
+  },
+  "previousArtifact": "docs/performance/optimization-final-2026-10-14.json",
+  "previousArtifactCurrentFingerprint": false,
+  "previousArtifactReason": "Recorded core ebb4184f7f0609d4ae2191227fec7cf7274c3e6e8f015b7f48e445321aa52bd4 differs from current core; LOD and benchmark script match",
+  "tileCache": {
+    "cacheMiB": 1536,
+    "overflowMiB": 1024,
+    "source": "src/maps/google3d.js and installed node_modules/@cesium/engine/Source/Scene/createGooglePhotorealistic3DTileset.js",
+    "conclusion": "These are matching installed SDK defaults, not measured process RAM or a whole-app memory ceiling; left unchanged"
+  },
+  "restore": {
+    "source": "src/data/lifecycle.js:1678 and src/data/localGeojsonCore.js cachedFeatures/releaseDataSource",
+    "conclusion": "Different layers restore concurrently; disabled local layers release built scene objects but retain parsed features for no-refetch re-enable",
+    "historicalTimingEvidence": "data/global/performance/local-layer-restore-20261013T123557Z.json",
+    "timingsMs": {
+      "oneLayer": 201.03,
+      "fiveLayers": 175.87,
+      "threeLayers": 160.24
+    },
+    "limits": "Historical equal-total 30000-point Node timing; no retained heap/RSS, tiles, mixed 40-layer, network or GPU evidence",
+    "nextMeasurement": "Instrument cold activation, first LOD, disabled, restored and second-disable heapUsed/RSS with GC at 1/3/5 equal-total layers and fingerprint inputs; then authorized actual-browser tile totalMemoryUsageInBytes, frame time, process RAM and visual QA before tuning caches or restore concurrency"
+  },
+  "build": "npm run build PASS exit 0; 813 modules; 1m48s; existing >1500kB minified chunk warning"
+}

@@ -1,0 +1,29 @@
+{
+  "retrieved_at": "2026-10-28T07:51:40.133603Z",
+  "source_page": "https://science.nasa.gov/resource/earth-with-clouds-3d-model/",
+  "source_file": "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/e/EarthClouds_1_12756.glb?emrc=6ae1a93e326c9",
+  "source_release_date": "2023-09-09",
+  "credit": "NASA Visualization Technology Applications and Development (VTAD)",
+  "rights_page": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+  "scope": "Dated static whole-Earth visualization candidate; clouds are not a current weather overlay",
+  "activation_status": "orbital_backdrop_only",
+  "sha256": "F0989772FA9AB1AEEE32911DF9B5DA4EE1A938580414357ACE51C9E05B5F3929",
+  "bytes": 18928336,
+  "vertices": 1778,
+  "triangles": 3072,
+  "textures": [
+    "4096x3072 PNG normal map",
+    "4096x3072 PNG base color"
+  ],
+  "limitations": [
+    "No streamed detail levels",
+    "No building meshes",
+    "Not a replacement for accurate georeferenced terrain or source records"
+  ],
+  "reviewed_alternatives": [
+    "https://www.solarsystemscope.com/textures/",
+    "https://developers.google.com/maps/documentation/tile/3d-tiles-overview",
+    "https://cesium.com/learn/cesiumjs-learn/cesiumjs-terrain/"
+  ],
+  "alignment": "WGS84 equatorial radius/500; glTF Y-up to Z-up; ECEF Z rotation -45 degrees. Not a terrain measurement source."
+}

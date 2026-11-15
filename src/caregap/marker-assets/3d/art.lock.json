@@ -1,0 +1,65 @@
+{
+  "note": "Approved 3D marker art. Regenerate only with owner sign-off.",
+  "assets": {
+    "./marker-assets/3d/healthcare-building-realistic.png": {
+      "bytes": 2383121,
+      "sha256": "c653afb6cc26937733b534929898ddc90b12ed235529dfe2761c842a259dfe2e"
+    },
+    "./marker-assets/3d/dam-realistic.png": {
+      "bytes": 2726195,
+      "sha256": "3cc61aa785261bdde6cfbdb5458cd7f4ff60c9a8e418f94e70ec3b45c3002fca"
+    },
+    "./marker-assets/3d/network-tower-realistic.png": {
+      "bytes": 761992,
+      "sha256": "c9dd6bbf9cea3f2a9c6f89c527813e3e2346aba731f90e7303a72836e7475f9a"
+    },
+    "./marker-assets/3d/access-gap-realistic.png": {
+      "bytes": 2397650,
+      "sha256": "0bfe361f69607d09b29009c3b55255c9f12593acaa2d4dd93b0eefe399c8f7cb"
+    },
+    "./marker-assets/3d/population-realistic.png": {
+      "bytes": 859109,
+      "sha256": "18d455fea7bb4ab81c7366604867e111aec6faf39f69693a6fb6d863db7269cd"
+    },
+    "./marker-assets/3d/travel-time-realistic.png": {
+      "bytes": 1318988,
+      "sha256": "bf74693df5534e481c80983efeae6d328d4d188149cbf5722a3d7c8b2e4a55ee"
+    },
+    "./marker-assets/3d/hazard-symbol-realistic.png": {
+      "bytes": 1456642,
+      "sha256": "84afa8e582f2e5130faa011d719b08eb833255f0d61188c698704ec5ffd948b8"
+    },
+    "./marker-assets/3d/hazard-fire.png": {
+      "bytes": 96653,
+      "sha256": "65e22e6eabac4e06b56a8a6861a279f580a0998a09423f6b96fd4932cf666a9e"
+    },
+    "./marker-assets/3d/hazard-flood.png": {
+      "bytes": 268211,
+      "sha256": "07ca0c80e4f1d31774b64e8fd28985adfe23b65e06cb3b0d0f7edeb1c9c2cf5d"
+    },
+    "./marker-assets/3d/hazard-quake.png": {
+      "bytes": 248736,
+      "sha256": "0c689ed7f9dd9d90bb3ee824d61475e7358830c72e31ea6f6b24ea89be101e5c"
+    },
+    "./marker-assets/3d/hazard-cyclone.png": {
+      "bytes": 215520,
+      "sha256": "8e51136abb49466e82931db9b9976a70084f96eb5026195fc9ff0698755ad681"
+    },
+    "./marker-assets/3d/fire_3d.png": {
+      "bytes": 122751,
+      "sha256": "41e64ae21cb25b7ff8a2cbbeb8c9abf84d923c627a635228c215ec257c4f914a"
+    },
+    "./marker-assets/3d/eye_3d.png": {
+      "bytes": 144815,
+      "sha256": "6a549b9d1ba5b52526cd75c04d320d067f027ad65ab0bc638446eafb51932066"
+    },
+    "./marker-assets/3d/plane_3d.png": {
+      "bytes": 151450,
+      "sha256": "2687b87bf474d856641b423953b83f0d1c35b869398383e5b7d1ed2cc3cc76aa"
+    },
+    "./marker-assets/3d/ship_3d.png": {
+      "bytes": 99979,
+      "sha256": "c6e8159a3b74a4877175e00af3be2665fc03d82653a7187703b2d3fd8ac6478a"
+    }
+  }
+}

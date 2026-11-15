@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Disasters: details and sources · God's Eye View</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<link rel="stylesheet" href="/detail.css" />
+</head>
+<body>
+<main>
+<a class="back" href="/#intro=0">&larr; Back to the globe</a>
+<h1>Disasters: details and sources</h1>
+<div class="sub">What the globe's disaster layers show, where each record comes from, and the one fully documented event in this app.</div>
+<nav class="toc"><a href="#bhote">Bhote Koshi 2026</a><a href="#live">Live layers</a><a href="#hazard">Hazard exposure</a><a href="#sources">Sources</a></nav>
+
+<h2 id="bhote">Bhote Koshi outburst flood, Nepal · 26 August 2026</h2>
+<div class="facts">
+  <div class="fact"><b>26 Aug 2026</b><span>02:52 UTC · 08:37 Nepal time<sup><a href="#s-usgs-ev">[1]</a></sup></span></div>
+  <div class="fact"><b>M 5.2 landslide</b><span>USGS event us7000tbwb, status “reviewed”; initially reported as M4.4<sup><a href="#s-usgs-ev">[1]</a></sup></span></div>
+  <div class="fact"><b>28.271° N, 85.515° E</b><span>“55 km NW of Kodari, Nepal” (USGS place name)<sup><a href="#s-usgs-ev">[1]</a></sup></span></div>
+  <div class="fact"><b>No USGS PAGER alert</b><span>The USGS record has no alert level and no population-exposure estimate<sup><a href="#s-usgs-ev">[1]</a></sup></span></div>
+</div>
+<p>The app's Nepal sequence reconstructs the flood that followed this landslide down the Bhote Koshi valley towards Trishuli Bazaar. It compares two satellite scenes from the Vantor Open Data Program and follows a river centreline published by GeoPera.<sup><a href="#s-vantor">[2]</a> <a href="#s-geopera">[3]</a></sup></p>
+<table>
+<tr><th>Item</th><th>Detail</th></tr>
+<tr><td>Before image</td><td>Vantor WorldView-2, observed 16 Oct 2021. This is a historical reference, not an immediate pre-event image.<sup><a href="#s-pre">[4]</a></sup></td></tr>
+<tr><td>After image</td><td>Vantor WorldView-3, observed 27 Aug 2026, with the source clouds kept.<sup><a href="#s-post">[5]</a></sup></td></tr>
+<tr><td>Image area</td><td>85.295–85.379° E, 28.135–28.292° N</td></tr>
+<tr><td>Flood path</td><td>GeoPera reconstruction (commit 59ee5bd): every fourth published centreline point inside the image bounds.<sup><a href="#s-geopera">[3]</a></sup></td></tr>
+<tr><td>Witness evidence</td><td>Public posts linked to their original sources, plus the GeoGeorgeShadrach geolocation map.<sup><a href="#s-geomap">[6]</a></sup> Capture times are unverified.</td></tr>
+</table>
+<div class="note"><b>Limits</b>
+<ul>
+<li>Differences between the two images also include development, seasons, sensors, and the July 2025 Rasuwagadhi flood.</li>
+<li>The amber corridor shows schematic progression, not a modelled arrival time.</li>
+<li>Do not use it for emergency planning, exposure analysis or casualty claims.</li>
+<li>This is not an official hazard model.</li>
+<li>The imagery and path data are CC BY-NC 4.0.<sup><a href="#s-ccbync">[7]</a></sup></li>
+</ul></div>
+
+<h2 id="live">Live disaster layers on the globe</h2>
+<p>Clicking a record on the globe opens a <b>Sources</b> strip. Its links are built only from that record's own fields:</p>
+<table>
+<tr><th>Layer</th><th>Data</th><th>Per-record link</th></tr>
+<tr><td>Earthquakes</td><td>USGS “all earthquakes, past day” feed: magnitude, place, time, depth.<sup><a href="#s-usgs-feed">[8]</a></sup></td><td>USGS event page from the event id. Google Maps from the coordinates.</td></tr>
+<tr><td>Active fires</td><td>NASA FIRMS (VIIRS/MODIS near-real-time): fire radiative power, confidence, age, sensor.<sup><a href="#s-firms">[9]</a></sup></td><td>FIRMS fire map centred on the detection (last 7 days). Google Maps.</td></tr>
+<tr><td>Cyclones</td><td>NOAA NHC / CPHC advisories (Atlantic and eastern/central North Pacific).<sup><a href="#s-nhc">[10]</a></sup></td><td>The official NHC advisory and outlook links carried in each advisory.</td></tr>
+<tr><td>Recent flood imagery</td><td>NASA LANCE near-real-time flood products.<sup><a href="#s-lance">[11]</a></sup></td><td>Product page.</td></tr>
+</table>
+<p class="note">GDACS and ReliefWeb are not data sources in the app's live layers, so no GDACS or ReliefWeb links are generated for map records. Use their portals for alert levels and situation reports.<sup><a href="#s-gdacs">[12]</a> <a href="#s-rw">[13]</a></sup></p>
+
+<h2 id="hazard">Hazard exposure near health facilities (Sarbat Da Bhalla)</h2>
+<p>The Sarbat Da Bhalla hazard layer pairs health facilities with nearby hazards. Each record carries these fields:</p>
+<ul>
+<li>hazard type, a short event summary (for example “1 fires ≤5 km”), severity and distance (hazard_km)</li>
+<li>catchment population and people at risk</li>
+<li>a risk band</li>
+</ul>
+<p>Every record is labelled <code>exposure_estimate_not_confirmed_impact</code>. These numbers are modelled exposure, not confirmed damage or casualties. Facility status is “unknown” unless a ministry has validated it.</p>
+
+<h2 id="sources">Sources</h2>
+<ol class="src">
+<li id="s-usgs-ev"><a href="https://earthquake.usgs.gov/earthquakes/eventpage/us7000tbwb" target="_blank" rel="noopener">USGS: M 5.2 Landslide, 55 km NW of Kodari, Nepal (us7000tbwb)</a></li>
+<li id="s-vantor"><a href="https://vantor.com/company/open-data-program" target="_blank" rel="noopener">Vantor Open Data Program</a></li>
+<li id="s-geopera"><a href="https://github.com/geo-pera/bhotekoshi-2026-reconstruction" target="_blank" rel="noopener">GeoPera: Bhote Koshi 2026 reconstruction</a></li>
+<li id="s-pre"><a href="https://vantor-opendata.s3.amazonaws.com/events/Nepal-Flooding-Aug-2026/10300100C86CED00.tif" rel="noopener">Historical source image (GeoTIFF, large)</a></li>
+<li id="s-post"><a href="https://vantor-opendata.s3.amazonaws.com/events/Nepal-Flooding-Aug-2026/B040001100881410.tif" rel="noopener">Post-event source image (GeoTIFF, large)</a></li>
+<li id="s-geomap"><a href="https://x.com/geogeorgeology/status/2093632283442053371" target="_blank" rel="noopener">GeoGeorgeShadrach geolocation map (introduction post)</a></li>
+<li id="s-ccbync"><a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0 licence</a></li>
+<li id="s-usgs-feed"><a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson" target="_blank" rel="noopener">USGS real-time feed, all earthquakes past day (GeoJSON)</a></li>
+<li id="s-firms"><a href="https://firms.modaps.eosdis.nasa.gov/map/" target="_blank" rel="noopener">NASA FIRMS fire map</a></li>
+<li id="s-nhc"><a href="https://www.nhc.noaa.gov/" target="_blank" rel="noopener">NOAA National Hurricane Center</a></li>
+<li id="s-lance"><a href="https://lance.modaps.eosdis.nasa.gov/flood/" target="_blank" rel="noopener">NASA LANCE flood products</a></li>
+<li id="s-gdacs"><a href="https://www.gdacs.org/" target="_blank" rel="noopener">GDACS: Global Disaster Alert and Coordination System</a></li>
+<li id="s-rw"><a href="https://reliefweb.int/disasters" target="_blank" rel="noopener">ReliefWeb: disasters</a></li>
+</ol>
+<p class="sub">Checked 31 Oct 2026. Event facts are from the USGS record and the event pack in this repository (public/events/bhote-koshi-2026).</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,174 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>God's Eye View â€” Smooth Globe</title>
+    <link href="/maplibre-gl.css" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #04060a; overflow: hidden;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #e9eef6; }
+      #map { position: absolute; inset: 0; }
+      .hud { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center;
+        justify-content: space-between; gap: 16px; padding: 14px 18px; z-index: 20; pointer-events: none; }
+      .brand { display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 11px;
+        border-radius: 12px; background: rgba(8,11,17,.72); border: 1px solid rgba(255,206,120,.22);
+        backdrop-filter: blur(8px); pointer-events: auto; }
+      .brand strong { display: block; font-size: 12px; letter-spacing: 2px; color: #ffd98f; }
+      .brand small { display: block; font-size: 10.5px; letter-spacing: .6px; color: rgba(233,238,246,.6); }
+      .dot { width: 9px; height: 9px; border-radius: 50%; background: #ffcf7a;
+        box-shadow: 0 0 14px 3px rgba(255,190,90,.7); }
+      .actions { display: flex; gap: 8px; pointer-events: auto; }
+      .actions button, .actions a { font: inherit; font-size: 12px; letter-spacing: .4px;
+        padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(255,206,120,.35);
+        background: rgba(10,14,20,.78); color: #ffe6b0; cursor: pointer; text-decoration: none;
+        backdrop-filter: blur(8px); }
+      .actions button:hover, .actions a:hover { background: rgba(255,200,110,.16);
+        border-color: rgba(255,206,120,.7); }
+      .actions button[aria-pressed='true'] { background: rgba(255,200,110,.22); border-color: #ffce78; }
+      .temple-marker { width: 66px; height: 66px; border-radius: 50%; cursor: pointer;
+        background-size: cover; background-position: center; border: 2px solid rgba(255,226,160,.9);
+        box-shadow: 0 0 26px 10px rgba(255,190,90,.45), 0 0 64px 26px rgba(255,170,60,.22);
+        animation: breathe 3.6s ease-in-out infinite; }
+      @keyframes breathe {
+        0%,100% { box-shadow: 0 0 22px 8px rgba(255,190,90,.40), 0 0 58px 22px rgba(255,170,60,.18); }
+        50% { box-shadow: 0 0 34px 14px rgba(255,200,105,.55), 0 0 82px 34px rgba(255,170,60,.28); }
+      }
+      #card { position: fixed; right: 20px; bottom: 20px; width: min(360px, 44vw); z-index: 30;
+        border-radius: 16px; overflow: hidden; display: none;
+        background: linear-gradient(165deg, rgba(26,20,10,.97), rgba(10,8,5,.98));
+        border: 1px solid rgba(255,206,120,.42);
+        box-shadow: 0 22px 70px rgba(0,0,0,.7), 0 0 46px rgba(255,190,90,.16); }
+      #card img { width: 100%; height: 150px; object-fit: cover; display: block; }
+      #card .body { padding: 14px 16px 16px; font-family: Georgia, 'Times New Roman', serif; }
+      #card h2 { margin: 0 0 2px; font-size: 19px; color: #ffd98f; }
+      #card .sub { margin: 0 0 9px; font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase;
+        color: rgba(255,214,140,.72); font-family: system-ui, sans-serif; }
+      #card p { margin: 0 0 8px; font-size: 13.4px; line-height: 1.5; color: #f1e7d4; }
+      #card b { color: #ffe6b0; }
+      #card .peace { margin: 10px 0 0; font-style: italic; text-align: center; color: #ffd98f; }
+      #card .x { position: absolute; top: 8px; right: 10px; width: 28px; height: 28px;
+        border-radius: 50%; border: 0; background: rgba(0,0,0,.45); color: #ffe6b0;
+        font-size: 18px; line-height: 1; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <header class="hud">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <strong>GOD'S EYE VIEW</strong>
+          <small>Smooth globe Â· satellite</small>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="spin" type="button">Rotate</button>
+        <a href="http://localhost:4173/">Open Google 3D â†’</a>
+      </div>
+    </header>
+
+    <div id="card">
+      <button class="x" type="button" aria-label="Close">Ã—</button>
+      <img src="/golden-temple.jpg" alt="Harmandir Sahib, the Golden Temple" />
+      <div class="body">
+        <h2>Harmandir Sahib</h2>
+        <p class="sub">The Golden Temple Â· Amritsar</p>
+        <p>Founded 1577 by Guru Ram Das Ji. The Guru Granth Sahib rests here. Langar serves a
+          reported <b>~100,000 meals a day</b> â€” to anyone, of any caste, creed, gender or nation,
+          for about 500 years.</p>
+        <p class="peace">â€˜Sarbat da Bhalaâ€™ â€” welfare for all.</p>
+      </div>
+    </div>
+
+    
+    <script type="module">
+      import * as maplibregl from '/maplibre-gl.js';
+      try { maplibregl.setWorkerUrl('/maplibre-gl-worker.js'); } catch (e) {}
+      window.__err = null;
+      window.addEventListener('error', function (e) {
+        window.__err = (e.message || 'error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0);
+      });
+
+      (function boot() {
+        try {
+          var TEMPLE = [74.8765, 31.6199];
+          var map = new maplibregl.Map({
+            container: 'map',
+            style: {
+              version: 8,
+              sources: {
+                satellite: {
+                  type: 'raster',
+                  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                  tileSize: 256,
+                  maxzoom: 19,
+                  attribution: 'Imagery: Esri, Maxar, Earthstar Geographics'
+                }
+              },
+              layers: [
+                { id: 'bg', type: 'background', paint: { 'background-color': '#04060a' } },
+                { id: 'satellite', type: 'raster', source: 'satellite',
+                  paint: { 'raster-fade-duration': 120 } }
+              ]
+            },
+            center: TEMPLE,
+            zoom: 1.9,
+            fadeDuration: 120,
+            attributionControl: { compact: true }
+          });
+
+          window.__map = map;
+          try { map.setProjection({ type: 'globe' }); } catch (e) { window.__projErr = String(e && e.message); }
+          map.on('error', function (e) { window.__err = 'map: ' + (e && e.error && e.error.message ? e.error.message : e && e.message); });
+          map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'bottom-right');
+          map.scrollZoom.setWheelZoomRate(1 / 240);
+
+          var el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'temple-marker';
+          el.style.backgroundImage = 'url(/golden-temple.jpg)';
+          el.title = 'Harmandir Sahib';
+          el.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var c = document.getElementById('card');
+            c.style.display = c.style.display === 'block' ? 'none' : 'block';
+          });
+          new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(TEMPLE).addTo(map);
+
+          document.querySelector('#card .x').addEventListener('click', function () {
+            document.getElementById('card').style.display = 'none';
+          });
+
+          var spinning = false, last = 0;
+          document.getElementById('spin').addEventListener('click', function () {
+            spinning = !spinning;
+            this.setAttribute('aria-pressed', String(spinning));
+            last = 0;
+            if (spinning) requestAnimationFrame(loop);
+          });
+          function loop(now) {
+            if (!spinning) return;
+            var dt = last ? (now - last) / 1000 : 0;
+            last = now;
+            map.setBearing(map.getBearing() + dt * 3.2);
+            requestAnimationFrame(loop);
+          }
+
+          map.on('load', function () { window.__ready = true; });
+        } catch (e) {
+          window.__err = 'boot: ' + (e && e.message ? e.message : e);
+        }
+      })();
+    </script>
+  </body>
+</html>
+
+
+
+
+
+
+

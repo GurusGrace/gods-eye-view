@@ -1,0 +1,142 @@
+[local-geojson] local-dams ready in 19ms (fetch 1, parse 12, build 7; 1 features)
+[local-geojson] local-dams ready in 0ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 2ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 2ms (fetch 0, parse 0, build 2; 1 features)
+[local-geojson] local-dams ready in 2ms (fetch 0, parse 0, build 2; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+Failed to load local-dams: Error: HTTP 404
+    at file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1305:27
+    at async Object.enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1690:11)
+    at async enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:705:7)
+    at async enableLayerWithFetch (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:710:3)
+    at async TestContext.<anonymous> (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:735:30)
+    at async Test.run (node:internal/test_runner/test:1332:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:911:7)
+Failed to load local-dams: SyntaxError: Expected ',' or '}' after property value in JSON at position 17 (line 1 column 18)
+    at JSON.parse (<anonymous>)
+    at parseGeojsonLinesYielding (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:58:41)
+    at file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1315:34
+    at async Object.enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1690:11)
+    at async enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:705:7)
+    at async enableLayerWithFetch (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:710:3)
+    at async TestContext.<anonymous> (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:749:30)
+    at async Test.run (node:internal/test_runner/test:1332:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:911:7)
+Failed to load local-dams: Error: post-processing failed
+    at get __gevContextStore (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:820:15)
+    at getContextStore (file:///D:/Tools/repos/gods-eye-view/src/data/contextStore.js:12:14)
+    at registerEntityContext (file:///D:/Tools/repos/gods-eye-view/src/data/contextStore.js:33:17)
+    at file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1513:17
+    at async Object.enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1690:11)
+    at async enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:705:7)
+    at async enableLayerWithFetch (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:710:3)
+    at async TestContext.<anonymous> (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:836:38)
+    at async Test.run (node:internal/test_runner/test:1332:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:911:7)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+Failed to load local-dams: Error: scene rejected the data source
+    at Object.add (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:797:31)
+    at file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1447:40
+    at async Object.enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojsonCore.js:1690:11)
+    at async enable (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:705:7)
+    at async enableLayerWithFetch (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:710:3)
+    at async TestContext.<anonymous> (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:874:30)
+    at async Test.run (node:internal/test_runner/test:1332:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:911:7)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 1ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 0ms (fetch 0, parse 0, build 0; 1 features)
+[local-geojson] local-dams ready in 2ms (fetch 0, parse 0, build 1; 1 features)
+[local-geojson] local-datacenters ready in 46ms (fetch 0, parse 2, build 43; 150 features)
+[local-geojson] local-datacenters ready in 23ms (fetch 0, parse 1, build 22; 150 features)
+[local-geojson] local-datacenters ready in 21ms (fetch 0, parse 1, build 21; 150 features)
+[local-geojson] local-datacenters ready in 8ms (fetch 0, parse 0, build 7; 40 features)
+[local-geojson] local-datacenters ready in 7ms (fetch 0, parse 0, build 7; 40 features)
+[local-geojson] local-datacenters ready in 14ms (fetch 0, parse 1, build 13; 150 features)
+✔ local infrastructure card copy uses the owner-approved source fields (5.216ms)
+✔ local infrastructure entries satisfy the shared presentation contract (1.3324ms)
+✔ shipped local cohorts keep one grid winner plus bounded surplus contenders (22.3863ms)
+✔ local overlay publisher owns add/remove/visibility lifecycle and becomes inert on destroy (1.0505ms)
+✔ slow parked frames do not keep republishing the same local overlay cohort (30.7135ms)
+✔ real layer disable clears its published host entries and balances settle listeners (8.1515ms)
+✔ unchanged moveEnds do not redefine stem constants and real tip changes update once (3.3205ms)
+✔ a real enabled local layer has no native label graphics at runtime (1.8256ms)
+✔ local infrastructure keeps stems proportional at 500 m (2.4479ms)
+✔ local infrastructure keeps stems proportional at 10000 m (2.6483ms)
+✔ local infrastructure creates no native labels or per-frame geometry callbacks (2.2025ms)
+✔ a bundled-dataset failure reduces to a short, honest reason (0.7347ms)
+✔ a missing dataset reports UNAVAILABLE instead of a silent empty layer (3.2123ms)
+✔ a corrupt dataset line reports malformed rather than parsing into nothing (1.7804ms)
+✔ a post-processing failure after the scene accepts the source rolls it back, and the retry does not double-add (3.9438ms)
+✔ a rejected scene add surfaces as an error instead of healthy stats (1.434ms)
+✔ a loaded dataset is distinguishable from a dead one (2.1822ms)
+✔ ground sampling waits for visible globe tiles before caching a height (5.0726ms)
+✔ settled terrain refinement lifts an already sampled stem without another GPU sample (3.3853ms)
+✔ ground sampling respects terrain 117 and geometry -2238 with globe true (2.6686ms)
+✔ ground sampling respects terrain -400 and geometry -410 with globe true (2.0492ms)
+✔ ground sampling respects terrain 117 and geometry 180 with globe true (1.3713ms)
+✔ ground sampling respects terrain 117 and geometry -20 with globe false (1.1826ms)
+✔ a failed ground sample schedules the retry frame the idle governor would never produce (2.9756ms)
+✔ a far camera arms no retry render — the governor stays fully idle (3.0149ms)
+✔ disable cancels a pending ground-retry render (1.9942ms)
+✔ a scene that cannot sample heights never arms a retry — not even once (2.4751ms)
+✔ a sampleable scene still measures the retry distance it needs (2.2648ms)
+✔ capability arriving late re-opens a spent budget without camera motion (3.0085ms)
+✔ a sampleable scene that keeps failing gives up after a bounded run of arms (2.7389ms)
+✔ after the cap a camera-motion frame still samples, and re-opens the budget (5.8575ms)
+✔ globe-LOD caps live stems at the camera-height budget and widens as you zoom in (56.4302ms)
+✔ globe-LOD selection is stable between camera moves (no per-frame churn) (27.2257ms)
+✖ getLodDiagnostics reports the active/total split and the band budget (25.0891ms)
+✔ globe-LOD releases every stem when the layer is disabled (18.2262ms)
+✔ globe-LOD re-selects during continuous motion, without ever seeing a moveEnd (23.4609ms)
+✔ standalone publisher retains its default host for an undefined override (0.7899ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 36
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3379.0019
+
+✖ failing tests:
+
+test at src\data\localGeojson.test.mjs:1644:1
+✖ getLodDiagnostics reports the active/total split and the band budget (25.0891ms)
+  AssertionError [ERR_ASSERTION]: before the first walk: materialized but not yet selected
+  + actual - expected
+  
+    {
+      active: 0,
+      budgetLimit: 0,
+      computed: false,
+  +   overlayEntryCount: 150,
+      phaseTimesMs: null,
+      total: 150,
+      walked: 0
+    }
+  
+      at TestContext.<anonymous> (file:///D:/Tools/repos/gods-eye-view/src/data/localGeojson.test.mjs:1655:10)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { total: 150, active: 0, budgetLimit: 0, computed: false, walked: 0, overlayEntryCount: 150, phaseTimesMs: null },
+    expected: { total: 150, active: 0, budgetLimit: 0, computed: false, walked: 0, phaseTimesMs: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

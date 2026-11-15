@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","metadata":{"title":"CareGap dams FIXTURE (synthetic, not a real event)"},"features":[
+{"type":"Feature","id":"fixture-dam-npl-1","properties":{"mag":6.1,"time":1760180000000,"place":"FIXTURE central Nepal"},"geometry":{"type":"Point","coordinates":[85.9,27.9,12]}},
+{"type":"Feature","id":"fixture-dam-pak-1","properties":{"mag":5.8,"time":1760180000000,"place":"FIXTURE northern Pakistan"},"geometry":{"type":"Point","coordinates":[72.7,34.1,15]}},
+{"type":"Feature","id":"fixture-dam-small","properties":{"mag":4.9,"time":1760180000000,"place":"FIXTURE below threshold"},"geometry":{"type":"Point","coordinates":[32.9,0.4,10]}}]}

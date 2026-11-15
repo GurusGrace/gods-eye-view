@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","geometry":{"type":"Point","coordinates":[90.0,22.0]},"properties":{"Class":"Point_Centroid","polygonlabel":"Centroid"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[89,21],[91,21],[91,23],[89,23],[89,21]]]},"properties":{"Class":"Poly_Green","polygonlabel":"60 km/h"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[89.5,22.5],[90.5,22.5],[90.5,23.5],[89.5,23.5],[89.5,22.5]]]},"properties":{"Class":"Poly_Orange","polygonlabel":"12/10 06:00"}},
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[90,20],[90,22]]},"properties":{"Class":"Line_Line_0","forecast":false}}
+]}

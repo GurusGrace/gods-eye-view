@@ -1,0 +1,242 @@
+{
+  "generated_at": "2026-11-11T16:18:47.500900+00:00",
+  "mode": "research_only",
+  "live_status_guaranteed": false,
+  "records": [
+    {
+      "id": "facility-exposure:osm:way/692583872",
+      "category": "facility_exposure",
+      "claim": "本钢南地医院 (CN): wildfire exposure estimate; source catchment population 870020; heuristic ranking score 708121. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "CN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:osm:way/691866391",
+      "category": "facility_exposure",
+      "claim": "osm_hospital (CN): wildfire exposure estimate; source catchment population 938378; heuristic ranking score 699302. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "CN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:8270ee29-fa6a-48e5-96d3-433a0ba3333c",
+      "category": "facility_exposure",
+      "claim": "Cmhmf Centro MÉDico Hospitalar Maria De FÁTima (AO): GDACS storm/flood exposure estimate; source catchment population 1314953; heuristic ranking score 654515. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "AO / GDACS storm/flood",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:prior:IND:941c8ca2d2d7eca8f111fca6a43fde52",
+      "category": "facility_exposure",
+      "claim": "New Delhi Safdarjung Hospital (IN): wildfire exposure estimate; source catchment population 769858; heuristic ranking score 652412. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "IN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:46a108b5-3df2-4d7c-bf6e-4207ea0b20d3",
+      "category": "facility_exposure",
+      "claim": "Balgam Sangra Kendra (IN): wildfire exposure estimate; source catchment population 622408; heuristic ranking score 508782. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "IN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:osm:way/647536646",
+      "category": "facility_exposure",
+      "claim": "陵川县中医院 (CN): wildfire exposure estimate; source catchment population 434714; heuristic ranking score 489098. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "CN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:b0ffec76-3ffa-4fe6-aef0-f2e6d706a650",
+      "category": "facility_exposure",
+      "claim": "Top Orthopedic (IN): wildfire exposure estimate; source catchment population 1073923; heuristic ranking score 472825. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "IN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:prior:IND:afc85d10256e36a674af04200af9dece",
+      "category": "facility_exposure",
+      "claim": "Raj Nursing Home - Private (IN): wildfire exposure estimate; source catchment population 536290; heuristic ranking score 469610. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "IN / wildfire",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:56b2e7c7-1bd5-462c-81db-7b0ff625a944",
+      "category": "facility_exposure",
+      "claim": "Hospital Divina Providência (AO): GDACS storm/flood exposure estimate; source catchment population 920951; heuristic ranking score 468135. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "AO / GDACS storm/flood",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    },
+    {
+      "id": "facility-exposure:b5344a56-d2fc-46b0-b107-76e2ec65a639",
+      "category": "facility_exposure",
+      "claim": "Centro Médico Revilla (AO): GDACS storm/flood exposure estimate; source catchment population 848832; heuristic ranking score 435251. Operational status and available capacity are unknown.",
+      "source": "D:\\Tools\\repos\\gods-eye-view\\src\\data\\local_data\\hospitals\\global\\caregap-hazard-global.summary.json",
+      "observed_at": "2026-11-11T15:45:15Z",
+      "verification_state": "pending",
+      "scope": "AO / GDACS storm/flood",
+      "limitations": [
+        "Category selection does not verify operation, capacity, emergency capability or completeness.",
+        "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+        "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+        "Exposure estimate, not confirmed damage or closure; facility status unknown.",
+        "Straight-line distances; catchments are nearest-facility Voronoi (hospitals under-counted, small clinics over-counted).",
+        "Facility coverage thin in parts of Africa/Asia; missing POIs inflate catchments.",
+        "Lightning not used (raster density only).",
+        "Ranking score is an uncalibrated exposure-weighted catchment estimate, not a count of casualties or lives saved.",
+        "Catchment population and distance are modelled; do not route patients from this record."
+      ],
+      "authoritative_status": false
+    }
+  ],
+  "restricted_records_excluded": 0,
+  "warning": "Confirm with authorised responders. No clinical routing or automatic dispatch.",
+  "input_generated_at": "2026-11-11T15:45:15Z",
+  "input_source_status": {
+    "usgs": "live",
+    "nhc": "live",
+    "firms_at": "2026-11-11T15:29:46Z",
+    "footprints_mtime": "2026-11-11T15:34:47Z",
+    "lightning": "not used: NOAA nowCOAST lightning is a WMS raster density (Americas/Pacific only), not point events",
+    "fire_heat_filter": {
+      "raw": 95350,
+      "volcano": 426,
+      "urban": 0,
+      "persistent": 5976,
+      "outside_rolling_24h": 48423,
+      "kept": 40525
+    }
+  },
+  "input_method": "people_at_risk = catchment_pop x severity x (1 + 0.5*gap_desert_share + 0.5*min(1, alt_facility_km/30)). Catchment = GHSL 2025 0.05deg cells assigned to nearest facility (Voronoi). Severity = 1-prod(1-s_h): quake clip((M-4)/4)*(1-d/r), r=10^(0.33M-0.4) km, x0.5 if depth>70km, age decay over 14d; fire (after volcano/urban-industrial/persistent heat filters) min(0.6, 0.12*n5km+0.005*n25km) or min(0.15,0.005*n25km) if none within 5 km; catchment cells limited to <=50 km; GDACS footprint alert/3 (+0.15 flood); NHC wind/130*(1-d/r), r=30+1.5*kt; +0.1 if a GDW dam within 30 km and quake/flood. Straight-line distances. ESTIMATE ONLY.",
+  "review_tasks": [
+    "Confirm facility operation with authoritative current evidence.",
+    "Review source completeness, especially thin regions.",
+    "Validate road access and alternatives; straight-line proximity is insufficient.",
+    "Check fresh hazard footprints before external use."
+  ]
+}
