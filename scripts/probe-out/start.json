@@ -1,0 +1,13 @@
+{
+  "zoom": 10.891491373023095,
+  "pitch": 56.16037942846784,
+  "center": {
+    "lng": 74.87634244264643,
+    "lat": 31.619991210233046
+  },
+  "worldSize": 972602.9035962154,
+  "cameraToCenterDistance": 1350,
+  "toCenter": 55625.24309762972,
+  "photoOpacity": "0",
+  "photo": null
+}

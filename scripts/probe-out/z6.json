@@ -1,0 +1,35 @@
+{
+  "zoom": 6,
+  "pitch": 0,
+  "center": {
+    "lng": 74.87649999999996,
+    "lat": 31.62
+  },
+  "worldSize": 32768,
+  "cameraToCenterDistance": 1350,
+  "toCenter": 1651039.8239135742,
+  "imagery": 1,
+  "imageryLow": 1,
+  "photoOpacity": "0",
+  "photo": {
+    "on": false,
+    "imageryHidden": false,
+    "coveredBecause": null,
+    "visible": 0,
+    "active": 0,
+    "loaded": 0,
+    "cacheMB": 0,
+    "cacheMaxMB": 256,
+    "progress": 1,
+    "downloading": 0,
+    "parsing": 0,
+    "queued": 0,
+    "errorTarget": 10,
+    "pixels": null,
+    "running": false,
+    "frames": 1,
+    "contextLost": 0,
+    "contextIsLost": false,
+    "gpuObjects": "0g/0t"
+  }
+}

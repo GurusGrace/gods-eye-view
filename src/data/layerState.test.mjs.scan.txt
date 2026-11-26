@@ -1,0 +1,50 @@
+20:  nextLayerStateToken,
+205:  assert.equal(REGISTERED_LAYER_IDS.length, 32);
+245:  assert.equal(nextLayerStateToken(), '6');
+247:    nextLayerStateToken({
+254:  const digitsExhausted = {
+257:      [...'56789'].map((digit) => [`prior-${digit}`, digit]),
+260:  assert.equal(nextLayerStateToken(digitsExhausted), '00');
+262:    nextLayerStateToken({ ...digitsExhausted, retired: '00', used: '01' }),
+266:    nextLayerStateToken({
+267:      ...digitsExhausted,
+279:      nextLayerStateToken(
+311:      next: '7',
+321:    /next free token 6/,
+323:  const beforeLastDigit = { ...digitsExhausted };
+324:  delete beforeLastDigit['prior-9'];
+326:    validateLayerStateAllocations(beforeLastDigit, {
+327:      ...beforeLastDigit,
+329:      futureDigit: '9',
+334:    validateLayerStateAllocations(digitsExhausted, {
+335:      ...digitsExhausted,
+347:    /next free token 6/,
+363:    /Duplicate layer-state id/,
+394:    /Duplicate data-layer id/,
+486:  assert.equal(params.get('l')?.split('.').length, REGISTERED_LAYER_IDS.length);
+1094:  assert.ok(encode(state).length < 420, encode(state));
+1201:  assert.equal(share.provider().enabledLayerIds.length, 0);
+1207:  assert.equal(storage.writes.length, 1);
+1210:  assert.equal(storage.writes.length, 1);
+1216:  assert.equal(storage.writes.length, 2);
+1227:  assert.equal(storage.writes.length, 2);
+1235:  assert.equal(storage.writes.length, 2);
+1243:  assert.equal(storage.writes.length, 3);
+1343:  assert.equal(storage.writes.length, 1);
+1526:  assert.equal(storage.writes.length, 1);
+1677:  order.length = 0;
+1722:  assert.equal(statuses.length, 1);
+1774:      statuses.length,
+1776:      'pending is published for soft progress feedback',
+1835:  assert.equal(statuses.length, 1);
+1842:  assert.equal(statuses.length, 2);
+1944:    f.statuses.length,
+1958:  assert.equal(armed.length, 1, 'the layer latch is armed exactly once');
+1975:  assert.equal(f.statuses.length, 1);
+1984:  assert.equal(f.statuses.length, 2);
+2017:    f.cancellations.length,
+2081:  assert.equal(f.cancellations.length, 1);
+2164:  assert.equal(statuses.length, 0);
+2165:  assert.equal(storage.writes.length, 0);
+2201:  assert.equal(storage.writes.length, 1);
+2642:test('fire perimeters uses digit 2 without colliding with wind or recent imagery', () => {

@@ -1,0 +1,62 @@
+{
+ "created": "2026-10-11T22:36:17",
+ "cell_deg": 0.05,
+ "facilities": 5310343,
+ "cells_with_pop": 2703378,
+ "total_pop": 8191987082,
+ "pop_by_band": {
+  "served": 5790985678,
+  "limited": 976478786,
+  "gap": 737815134,
+  "desert": 686707484
+ },
+ "cells_by_band": {
+  "served": 484067,
+  "limited": 476164,
+  "gap": 614874,
+  "desert": 1128273
+ },
+ "pct_pop_in_gap_plus_desert": 17.389,
+ "median_dist_km_pop_weighted": 2.037255949834128,
+ "thresholds_km": {
+  "served": "<5",
+  "limited": "5-10",
+  "gap": "10-20",
+  "desert": ">=20"
+ },
+ "population_source": "GHSL GHS-POP E2025 R2023A 30 arcsec (JRC, CC BY 4.0)",
+ "facility_source": "Overture Places 2026-09-23.1 health filter + OSM amenity/healthcare (hospital|clinic|doctors|health_post) for thin-coverage countries (ODbL)",
+ "notes": [
+  "Straight-line distance to nearest Overture health POI; facility status unknown.",
+  "Country = iso2 of nearest facility (approximate)."
+ ],
+ "gap_desert_pop_top_countries_iso2": {
+  "CN": 554350107,
+  "IN": 125935964,
+  "ET": 86460583,
+  "NG": 61520420,
+  "CD": 53390321,
+  "RU": 40035998,
+  "PK": 35309054,
+  "SD": 26712022,
+  "AF": 20850460,
+  "NE": 16809016,
+  "BR": 15790839,
+  "KP": 14563333,
+  "MG": 13786023,
+  "KE": 13346838,
+  "ID": 13300591,
+  "IR": 12058308,
+  "TZ": 11831717,
+  "CI": 11706777,
+  "MA": 11657544,
+  "ML": 10523540,
+  "TD": 10466452,
+  "MZ": 10461471,
+  "AO": 10352503,
+  "BF": 9041752,
+  "UA": 7977779
+ },
+ "overview_features": 33551,
+ "overview_npl_rows_kept": 1551
+}

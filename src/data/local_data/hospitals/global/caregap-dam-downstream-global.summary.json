@@ -1,0 +1,222 @@
+{
+ "generated_at": "2026-10-11T22:54:29+01:00",
+ "output": "D:/Tools/repos/gods-eye-view/data/global/caregap-dam-downstream-global-all.geojsonl",
+ "trace_km": 150.0,
+ "buffer_km": 2.0,
+ "dams_total": 41145,
+ "dams_in_prefilter": 41145,
+ "dams_skipped_no_hyriv": 39,
+ "dams_traced": 41106,
+ "dams_with_exposure": 40694,
+ "dams_with_facilities": 34197,
+ "dams_with_desert_pop": 16994,
+ "facilities_indexed": 4479846,
+ "facility_files": [
+  "D:/Tools/repos/gods-eye-view/data/global/facilities_global_merged.parquet"
+ ],
+ "cells_indexed": 1743147,
+ "top10_by_desert_pop": [
+  {
+   "dam_id": "GDW-18518",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 151.2,
+   "downstream_facilities": 50,
+   "desert_pop_exposed": 795040,
+   "gap_pop_exposed": 22638
+  },
+  {
+   "dam_id": "GDW-18594",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 151.7,
+   "downstream_facilities": 5,
+   "desert_pop_exposed": 639653,
+   "gap_pop_exposed": 112058
+  },
+  {
+   "dam_id": "GDW-18535",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 153.8,
+   "downstream_facilities": 51,
+   "desert_pop_exposed": 632618,
+   "gap_pop_exposed": 59481
+  },
+  {
+   "dam_id": "GDW-37535",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 151.8,
+   "downstream_facilities": 51,
+   "desert_pop_exposed": 632618,
+   "gap_pop_exposed": 33996
+  },
+  {
+   "dam_id": "GDW-37628",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 152.2,
+   "downstream_facilities": 51,
+   "desert_pop_exposed": 632618,
+   "gap_pop_exposed": 108247
+  },
+  {
+   "dam_id": "GDW-37796",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 151.8,
+   "downstream_facilities": 50,
+   "desert_pop_exposed": 632618,
+   "gap_pop_exposed": 108247
+  },
+  {
+   "dam_id": "GDW-18574",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 151.3,
+   "downstream_facilities": 9,
+   "desert_pop_exposed": 632618,
+   "gap_pop_exposed": 128502
+  },
+  {
+   "dam_id": "GDW-18532",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 151.5,
+   "downstream_facilities": 6,
+   "desert_pop_exposed": 632618,
+   "gap_pop_exposed": 122022
+  },
+  {
+   "dam_id": "GDW-18441",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 153.5,
+   "downstream_facilities": 1,
+   "desert_pop_exposed": 400443,
+   "gap_pop_exposed": 18556
+  },
+  {
+   "dam_id": "GDW-18474",
+   "name": null,
+   "country": "China",
+   "river": null,
+   "traced_km": 150.8,
+   "downstream_facilities": 1,
+   "desert_pop_exposed": 390579,
+   "gap_pop_exposed": 25664
+  }
+ ],
+ "top10_by_facilities": [
+  {
+   "dam_id": "GDW-1188",
+   "name": "Ponte Nova",
+   "country": "Brazil",
+   "river": "Tiete",
+   "traced_km": 152.4,
+   "downstream_facilities": 7948,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-3475",
+   "name": "Paraitinga",
+   "country": "Brazil",
+   "river": "Paraitinga",
+   "traced_km": 151.3,
+   "downstream_facilities": 7947,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-3477",
+   "name": "Biritiba",
+   "country": "Brazil",
+   "river": "Biritiba Mirim",
+   "traced_km": 150.4,
+   "downstream_facilities": 7927,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-3685",
+   "name": "Wahnbach",
+   "country": "Germany",
+   "river": "Wahnbach",
+   "traced_km": 152.1,
+   "downstream_facilities": 7139,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-1190",
+   "name": "Jundiai",
+   "country": "Brazil",
+   "river": "Jundiai",
+   "traced_km": 150.1,
+   "downstream_facilities": 7096,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-33980",
+   "name": null,
+   "country": "Germany",
+   "river": null,
+   "traced_km": 158.2,
+   "downstream_facilities": 7093,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-33981",
+   "name": null,
+   "country": "Germany",
+   "river": null,
+   "traced_km": 158.2,
+   "downstream_facilities": 7093,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-34026",
+   "name": null,
+   "country": "Germany",
+   "river": null,
+   "traced_km": 158.2,
+   "downstream_facilities": 7093,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-3476",
+   "name": "Taiaqupeba",
+   "country": "Brazil",
+   "river": "Taiaqupeba",
+   "traced_km": 150.3,
+   "downstream_facilities": 7072,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  },
+  {
+   "dam_id": "GDW-33739",
+   "name": null,
+   "country": "Germany",
+   "river": null,
+   "traced_km": 151.8,
+   "downstream_facilities": 7007,
+   "desert_pop_exposed": 0,
+   "gap_pop_exposed": 0
+  }
+ ]
+}

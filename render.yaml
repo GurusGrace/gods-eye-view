@@ -1,0 +1,33 @@
+# Render Blueprint - CareGap / Sarbat da Bhala globe (Telegraph Hackathon S2 demo)
+# Runs the Vite server so the /api/* provider routes (FIRMS, routing, Telegraph...) work.
+# Secrets are NOT in this file: set them in the Render dashboard (sync: false).
+services:
+  - type: web
+    name: caregap-sarbat-da-bhala
+    runtime: node
+    plan: free
+    branch: caregap-hackathon
+    buildCommand: npm ci --no-audit --no-fund
+    startCommand: npm run start:host
+    healthCheckPath: /globe-maplibre.html
+    envVars:
+      - key: NODE_VERSION
+        value: "24.14.0"
+      - key: HOST
+        value: 0.0.0.0
+      # Your Render hostname, e.g. caregap-sarbat-da-bhala.onrender.com (no wildcards)
+      - key: GEV_ALLOWED_HOSTS
+        sync: false
+      # Only these keys belong on a public host:
+      - key: FIRMS_MAP_KEY
+        sync: false
+      - key: GOOGLE_MAPS_SERVER_API_KEY
+        sync: false
+      - key: TELEGRAPH_TESTNET_PRIVATE_KEY   # throwaway TESTNET wallet only
+        sync: false
+      # Spend caps (micro-USDC). Code enforces hard ceilings; env can only lower.
+      - key: TELEGRAPH_MAX_PER_CLICK_MICRO_USDC
+        value: "50000"
+      - key: TELEGRAPH_MAX_DAILY_MICRO_USDC
+        value: "500000"
+      # Never add AZURE_OPENAI_* / OPENAI_* (voice) here.

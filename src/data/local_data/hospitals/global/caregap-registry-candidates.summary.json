@@ -1,0 +1,89 @@
+{
+  "schema": "caregap-registry-candidate-status/1",
+  "generated_at": "2026-11-01T09:00:11.222850Z",
+  "source": "Derived from local staged registry summaries and the sampled Overture overview summary",
+  "candidate_count": 3,
+  "on_map_candidate_count": 0,
+  "national_baseline_changed": false,
+  "notes": [
+    "These national registry candidates are staged for review and are not drawn on the map or included in active baselines.",
+    "Existing Overture values are sampled overview points; do not add them to candidate records or interpret them as full country counts.",
+    "Dated registry states are not live facility operation, capacity, opening hours, or service availability."
+  ],
+  "candidates": [
+    {
+      "country_iso2": "PE",
+      "country_iso3": "PER",
+      "country": "Peru",
+      "source_date": "2026-09-30",
+      "catalog_metadata_updated": "unknown",
+      "candidate_generated_at": "2026-10-13T12:54:28.181383Z",
+      "mapped_candidate_records": 22947,
+      "state": "staged_candidate_needs_review_not_activated",
+      "on_map": false,
+      "national_baseline_changed": false,
+      "license": "Open Data Commons Attribution License (ODC-By-1.0)",
+      "source": "https://www.datosabiertos.gob.pe/dataset/registro-nacional-de-entidades-prestadoras-de-servicios-de-salud-renipress",
+      "scope_note": "National RENIPRESS registry; dated authorization states are not real-time operation.",
+      "overview_sample_points": 391,
+      "overview_release": "2026-09-23.1",
+      "candidate_points_near_baseline_250m": 20296,
+      "same_name_near_baseline_250m": 5756,
+      "activation_blockers": [
+        "Retain an explicit note that the dictionary conflicts with the data-backed NORTE=latitude/ESTE=longitude interpretation; publisher column-level confirmation is not obtained.",
+        "Review 20,296 candidate points within 250 m of an existing broad Peru Overture point; proximity is not a deduplication key.",
+        "Do not classify the 24 mapped CIERRE TEMPORAL DE PARTE rows until the publisher clarifies this status label.",
+        "Registry status is a monthly authorization snapshot, not observed real-time operation or hours."
+      ]
+    },
+    {
+      "country_iso2": "CL",
+      "country_iso3": "CHL",
+      "country": "Chile",
+      "source_date": "2026-09-10",
+      "catalog_metadata_updated": "2026-10-06",
+      "candidate_generated_at": "2026-10-13T11:14:40.414760Z",
+      "mapped_candidate_records": 5412,
+      "state": "staged_candidate_not_activated",
+      "on_map": false,
+      "national_baseline_changed": false,
+      "license": "Creative Commons CC0 1.0",
+      "source": "https://datos.gob.cl/dataset/establecimientos-de-salud-vigentes",
+      "scope_note": "National DEIS source snapshot; reported registry states are dated, not live service.",
+      "overview_sample_points": 289,
+      "overview_release": "2026-09-23.1",
+      "candidate_points_near_baseline_250m": 4007,
+      "same_name_near_baseline_250m": 272,
+      "activation_blockers": [
+        "Confirm dataset scope and source-date semantics before treating the file-name date as its full data cutoff; catalogue metadata last-updated date differs.",
+        "Review source categories before using the whole file in clinical-access calculations; the dataset includes labs, dental clinics and other establishment types.",
+        "Review 4,007 candidate points within 250 m of a broad Overture Chile point; only 272 nearest pairs share a normalized name, and distance alone is not a deduplication key.",
+        "Do not replace or add counts to the existing Overture baseline until overlap review is complete."
+      ]
+    },
+    {
+      "country_iso2": "UY",
+      "country_iso3": "URY",
+      "country": "Uruguay",
+      "source_date": "2026-09-29",
+      "catalog_metadata_updated": "unknown",
+      "candidate_generated_at": "2026-10-13T11:15:14.992221Z",
+      "mapped_candidate_records": 944,
+      "state": "staged_candidate_not_activated",
+      "on_map": false,
+      "national_baseline_changed": false,
+      "license": "Licencia de Datos Abiertos - Uruguay (DAG), version 0.1",
+      "source": "https://catalogodatos.gub.uy/es/dataset/unidades-asistenciales-de-asse",
+      "scope_note": "ASSE public state network only; not all Uruguayan public/private health providers.",
+      "overview_sample_points": 76,
+      "overview_release": "2026-09-23.1",
+      "candidate_points_near_baseline_250m": 260,
+      "same_name_near_baseline_250m": 21,
+      "activation_blockers": [
+        "This is the ASSE public state-provider network only, not a complete Uruguay public/private registry.",
+        "Its 35 SI/NO fields are dated system declarations; do not present them as real-time service availability.",
+        "Review overlap candidates against the broad Overture baseline; never merge solely by distance."
+      ]
+    }
+  ]
+}

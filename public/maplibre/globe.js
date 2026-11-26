@@ -1,0 +1,4071 @@
+import * as maplibregl from './maplibre-gl.mjs';
+import { initPhotoreal } from './photoreal.bundle.js?v=20261117-city';
+import * as feeds from './feeds.bundle.js?v=20261126-fire';
+import * as localFiles from './import.bundle.js?v=20261125-imp';
+import { createDawnLayer as createDawn } from './dawn.bundle.js?v=20261117-zoomfix';
+
+/* The golden globe: every bundled CareGap layer from the Cesium app, live
+ * feeds, global roads, the approved 3D icons, the golden Harmandir Sahib
+ * startup — and Google Photorealistic 3D Tiles on zoom (the hybrid: the map
+ * owns every input and its symbols ride on top of the photoreal world).
+ *
+ * Camera sync for the hybrid (verified against maplibre's globe transform):
+ *   distance_m = cameraToCenterDistance / worldSize * 40075017
+ * the camera then orbits the ground point exactly like maplibre's does.
+ */
+
+const hud = document.getElementById('hud');
+const say = (msg, bad) => { hud.textContent = msg; hud.classList.toggle('bad', !!bad); };
+const fatal = (msg) => { say(msg, true); window.__fatal = msg; console.error('[globe]', msg); };
+
+const probe = document.createElement('canvas');
+if (!probe.getContext('webgl2')) {
+  fatal('WebGL2 is not available in this browser, so the globe cannot render.\nTurn on hardware acceleration: chrome://settings/system or edge://settings/system');
+}
+
+const PHOTO_KEY = 'AIzaSyBMcau8Z4U50eULAjWSmPUyz6P2_mDgGKQ'; // the app's own client key
+const AMRITSAR = { lon: 74.8765, lat: 31.6200 }; // Harmandir Sahib
+
+/* Bundled layers — ids, names, colours and icon kinds mirror
+ * src/data/infrastructure.js + src/caregap/markerRasterAssets.js exactly. */
+/* Default visibility follows the Cesium app's CareGap display mode
+ * (src/caregap/caregapPanel.js CAREGAP_VISIBLE_LAYER_IDS): CareGap's own layers
+ * plus the feeds CareGap reads start ON; everything else starts OFF and has its
+ * own toggle. Defaults load one at a time (staggered) so the GPU is never hit
+ * with every dataset at once. */
+const LAYERS = [
+  { id: 'local-hospitals', group: 'caregap', name: 'Health facilities (Nepal, HDX/OSM)', color: '#ff3b6b', kind: 'facility', on: true },
+  { id: 'local-caregap-hazard', group: 'caregap', name: 'Facility hazard exposure (FIRMS+storms) - model estimate', color: '#dc2626', kind: 'hazard', on: true },
+  { id: 'local-caregap', group: 'caregap', name: 'Access-gap cells (Nepal + SSA)', color: '#ffb000', kind: 'gap', on: true, band: 'access' },
+  { id: 'local-overture-healthcare', group: 'caregap', name: 'Global health POIs (Overture)', color: '#22c55e', kind: 'facility', on: true },
+  { id: 'local-caregap-pop', group: 'caregap', name: 'Population-weighted gaps (global)', color: '#ff6a00', kind: 'population', on: true, band: 'access' },
+  { id: 'local-caregap-traveltime', group: 'caregap', name: 'Travel-time gaps (global)', color: '#9b59ff', kind: 'travel', on: true, band: 'access' },
+  { id: 'local-caregap-dam-downstream', group: 'caregap', name: 'Dam-downstream exposure (global)', color: '#0d9488', kind: 'water', on: true },
+  { id: 'local-caregap-netctx', group: 'caregap', name: 'Network context - cities', color: '#2563eb', kind: 'network', on: true },
+  { id: 'local-caregap-fac-netctx', group: 'caregap', name: 'Facility network context (global)', color: '#7c3aed', kind: 'network', on: true },
+  { id: 'local-caregap-ind-overture', group: 'caregap', name: 'Care gap - India (Overture)', color: '#a855f7', kind: 'gap', on: true, band: 'access' },
+  { id: 'local-dams', group: 'ground', name: 'Dams (USACE/OSM)', color: '#0088ff', kind: 'water', on: false },
+  { id: 'local-datacenters', group: 'ground', name: 'Datacenters (OSM)', color: '#00ffff', kind: 'network', on: false },
+  { id: 'local-antarctic-censored', group: 'ground', name: 'Antarctic imagery-gap dossier', color: '#38bdf8', kind: 'censor', on: false },
+];
+
+/* Live layers - every dynamic id of the Cesium catalog (src/data/layerState.js),
+ * reading the same endpoints the old app reads. `cesium` names the original id. */
+const LIVE = [
+  { id: 'harmandir-3d', cesium: 'none (new)', group: 'caregap', gold: true, name: 'Sri Harmandir Sahib (3D) - gold landmark', color: '#ffc83d', kind: 'harmandir', live: true, feed: 'harmandir', on: true },
+  { id: 'live-earthquakes', cesium: 'earthquakes', group: 'hazard', name: 'Earthquakes - USGS past day (size = magnitude)', color: '#f472b6', kind: 'hazard-quake', live: true, feed: 'earthquakes', refreshSec: 60, on: true },
+  { id: 'live-fires', cesium: 'local-firms', group: 'hazard', name: 'Active fires - NASA FIRMS (sampled for display)', color: '#f97316', kind: 'flame', live: true, feed: 'fires', refreshSec: 1800, on: true },
+  { id: 'live-perimeters', cesium: 'fire-perimeters', group: 'hazard', name: 'Fire perimeters - WFIGS/NIFC (US polygons)', color: '#ef4444', kind: 'hazard-fire', live: true, feed: 'perimeters', refreshSec: 1800, on: true },
+  { id: 'gdacs-alerts', cesium: 'caregap-storms:gdacs', group: 'hazard', name: 'Disaster alerts - GDACS (quakes, cyclones, floods, volcanoes, drought, wildfire)', color: '#f97316', kind: 'gdacs', live: true, feed: 'gdacs', refreshSec: 900, on: true },
+  { id: 'live-cyclones', cesium: 'weather-cyclones', group: 'hazard', name: 'Cyclones - NOAA NHC (track + cone)', color: '#fbbf24', kind: 'hazard-cyclone', live: true, feed: 'cyclones', refreshSec: 900, on: false },
+  { id: 'live-wind', cesium: 'wind', group: 'hazard', name: 'Wind - GFS 10 m arrows', color: '#7dd3fc', kind: 'wind', live: true, feed: 'wind', refreshSec: 10800, on: false },
+  { id: 'live-wind-lines', cesium: 'wind', group: 'hazard', name: 'Wind - GFS 10 m streamlines', color: '#93c5fd', kind: 'lines', live: true, feed: 'windlines', refreshSec: 10800, on: false },
+  { id: 'blackout-planes', cesium: 'none (new)', group: 'air', gold: true, name: 'Blackout areas - plane coverage (power: ORNL ODIN, US only · internet: IODA, country level · elsewhere Not reported)', color: '#7c3aed', kind: 'blackout', live: true, feed: 'blackout', refreshSec: 60, on: true },
+  { id: 'nav-quality', cesium: 'caregap navigation quality', group: 'air', gold: true, name: 'GPS jamming context - aircraft navigation quality, worldwide (ADS-B NACp, adsb.lol)', color: '#ff7a00', kind: 'navq', live: true, feed: 'navquality', refreshSec: 60, on: true },
+  { id: 'live-flights', cesium: 'flights', group: 'air', name: 'Aircraft - OpenSky, live', color: '#7dd3fc', kind: 'aircraft', live: true, feed: 'flights', refreshSec: 45, on: true },
+  { id: 'local-adsb', cesium: 'local-adsb', group: 'air', name: 'Local ADS-B receivers (needs LOCAL_RECEIVER_FEEDS)', color: '#e879f9', kind: 'aircraft', live: true, feed: 'localadsb', refreshSec: 10, on: false },
+  { id: 'live-military', cesium: 'military', group: 'air', name: 'Military aircraft - ADS-B, live', color: '#a3a36b', kind: 'aircraft-mil', live: true, feed: 'military', refreshSec: 30, on: true },
+  { id: 'live-awareness', cesium: 'military-awareness', group: 'air', name: 'Military awareness - density of military ADS-B (derived)', color: '#d97706', kind: 'heat', live: true, feed: 'awareness', refreshSec: 60, on: false },
+  { id: 'live-vessels', cesium: 'ais-live-vessels', group: 'air', name: 'Ships - AIS live', color: '#22d3ee', kind: 'vessel', live: true, feed: 'vessels', refreshSec: 120, on: true },
+  { id: 'live-satellites', cesium: 'satellites', group: 'air', name: 'Satellites & GNSS - CelesTrak core catalog (moving)', color: '#e2e8f0', kind: 'satellite', live: true, feed: 'satellites', refreshSec: 7200, on: true },
+  /* The gold CareGap panel's second satellite menu ("🛰️ Global Satellites"
+   * tab of Live Golden-Hour Triage). Cesium keeps the triage tray closed on
+   * open, so this starts off. */
+  { id: 'live-gurdwaras', cesium: 'none (new)', group: 'caregap', gold: true, name: 'Gurdwaras - langar (OpenStreetMap, in view, zoom 7+)', color: '#ffb703', kind: 'gurdwara', live: true, feed: 'gurdwaras', on: false },
+  { id: 'caregap-global-satellites', cesium: 'caregap-triage:sat', group: 'caregap', gold: true, name: '🛰️ Global Satellites - Golden-Hour Triage (N2YO overhead per site)', color: '#a855f7', kind: 'globalsat', live: true, feed: 'globalSatellites', refreshSec: 3600, on: false },
+  { id: 'live-starlink', cesium: 'satellites', group: 'air', name: 'Starlink - dense catalog (points only)', color: '#54697f', kind: 'dots', live: true, feed: 'starlink', refreshSec: 7200, on: false },
+  { id: 'live-orbits', cesium: 'satellites', group: 'air', name: 'Satellite orbits - stations + GNSS ground tracks', color: '#c7d2fe', kind: 'lines', live: true, feed: 'orbits', refreshSec: 600, on: false },
+  { id: 'live-disaster-eo', group: 'air', name: 'Disaster EO satellites - ground footprints (curated)', color: '#7dd3fc', kind: 'satellite', live: true, feed: 'disasterEo', refreshSec: 7200, on: false },
+  { id: 'live-launches', cesium: 'rocket-launches', group: 'air', name: 'Rocket launches - Space Devs', color: '#c084fc', kind: 'launch', live: true, feed: 'launches', refreshSec: 21600, on: false },
+  { id: 'live-transit', cesium: 'transit', group: 'ground', name: 'Transit vehicles - GTFS-rt feeds', color: '#34d399', kind: 'transit', live: true, feed: 'transit', refreshSec: 60, on: false },
+  { id: 'live-bikeshare', cesium: 'bikeshare', group: 'ground', name: 'Bikeshare stations - GBFS', color: '#a3e635', kind: 'bike', live: true, feed: 'bikeshare', refreshSec: 300, on: false },
+  { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - OSM road classes (live flow needs TomTom key)', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: false },
+  { id: 'live-cctv', cesium: 'cctv', group: 'ground', name: 'Street cameras - public CCTV (frame on click)', color: '#94a3b8', kind: 'cctv', live: true, feed: 'cctv', refreshSec: 600, on: false },
+  { id: 'live-radio', cesium: 'radio', group: 'ground', name: 'Radio stations - live directory (play on click)', color: '#fda4af', kind: 'radio', live: true, feed: 'radio', refreshSec: 86400, on: false },
+  { id: 'live-alpr', cesium: 'alpr-cameras', group: 'ground', name: 'ALPR cameras - US & CA', color: '#facc15', kind: 'cctv', live: true, feed: 'alpr', on: false },
+  { id: 'live-installations', cesium: 'military-installations', group: 'ground', name: 'Military installations - Overpass / mapped landuse', color: '#67e8f9', kind: 'install', live: true, feed: 'installations', refreshSec: 3600, on: false },
+  { id: 'submarine-cables', cesium: 'telegeography-submarine-cables', group: 'ground', name: 'Submarine cables - TeleGeography', color: '#2dd4bf', kind: 'cables', live: true, on: false },
+  { id: 'cable-landings', cesium: 'telegeography-submarine-cables', group: 'ground', name: 'Cable landing points', color: '#5eead4', kind: 'cables-points', live: true, on: false },
+  { id: 'weather-radar', cesium: 'weather-radar', group: 'imagery', name: 'Weather radar - CONUS (time slider)', color: '#60a5fa', kind: 'raster', live: true, feed: 'radar', refreshSec: 300, on: false },
+  { id: 'weather-satellite', cesium: 'weather-satellite', group: 'imagery', name: 'Weather satellite IR - global (time slider)', color: '#818cf8', kind: 'raster', live: true, feed: 'satellite-imagery', refreshSec: 600, on: false },
+  { id: 'weather-lightning', cesium: 'weather-lightning', group: 'imagery', name: 'Lightning density (time slider)', color: '#fde047', kind: 'raster', live: true, feed: 'lightning', refreshSec: 300, on: false },
+  { id: 'recent-imagery', cesium: 'recent-imagery', group: 'imagery', name: 'Recent imagery - MODIS Terra true colour (daily)', color: '#a5b4fc', kind: 'raster', live: true, feed: 'gibs', gibs: 'MODIS', on: false },
+  { id: 'recent-hls-s30', cesium: 'recent-imagery', group: 'imagery', name: 'Recent imagery - HLS S30 Sentinel-2 (30 m)', color: '#a5b4fc', kind: 'raster', live: true, feed: 'gibs', gibs: 'S30', on: false },
+  { id: 'recent-hls-l30', cesium: 'recent-imagery', group: 'imagery', name: 'Recent imagery - HLS L30 Landsat 8/9 (30 m)', color: '#a5b4fc', kind: 'raster', live: true, feed: 'gibs', gibs: 'L30', on: false },
+  { id: 'recent-viirs', cesium: 'recent-imagery', group: 'imagery', name: 'Recent imagery - VIIRS NOAA-21 daily overview', color: '#a5b4fc', kind: 'raster', live: true, feed: 'gibs', gibs: 'VIIRS', on: false },
+  { id: 'recent-modis-flood', cesium: 'recent-imagery', group: 'imagery', name: 'Flood classification - MODIS 1-day', color: '#38bdf8', kind: 'raster', live: true, feed: 'gibs', gibs: 'MODIS_FLOOD', on: false },
+  { id: 'live-bhote', cesium: 'bhote-koshi-2026', group: 'events', name: 'Bhote Koshi 2026 flood - event record + post-event image', color: '#ffd166', kind: 'bhote', live: true, feed: 'bhote', on: false },
+  { id: 'live-bhote-locator', cesium: 'bhote-koshi-locator', group: 'events', name: 'Bhote Koshi locator - river path + places', color: '#fbbf24', kind: 'bhote', live: true, feed: 'bhotelocator', on: false },
+  { id: 'needs-mapillary', cesium: 'street-level', group: 'imagery', name: 'Street-level photos - Mapillary (needs token)', color: '#64748b', kind: 'keyed', live: true, on: false },
+];
+const GROUPS = [
+  ['caregap', 'CareGap'], ['hazard', 'Hazards & weather'], ['air', 'Air, sea & space'],
+  ['ground', 'Ground & infrastructure'], ['imagery', 'Imagery'], ['events', 'Events'],
+];
+
+/* GIBS products, mirroring src/layers/recentImagery/model.js PRODUCTS. */
+const GIBS = {
+  MODIS: { layer: 'MODIS_Terra_CorrectedReflectance_TrueColor', level: 9, fmt: 'jpeg', lagDays: 0 },
+  S30: { layer: 'HLS_S30_Nadir_BRDF_Adjusted_Reflectance', level: 12, fmt: 'png', lagDays: 3 },
+  L30: { layer: 'HLS_L30_Nadir_BRDF_Adjusted_Reflectance', level: 12, fmt: 'png', lagDays: 3 },
+  VIIRS: { layer: 'VIIRS_NOAA21_CorrectedReflectance_TrueColor', level: 9, fmt: 'jpg', lagDays: 1 },
+  MODIS_FLOOD: { layer: 'MODIS_Combined_Flood_1-Day', level: 9, fmt: 'png', lagDays: 1 },
+};
+
+/* Access bands and hazard risk colours from src/caregap/layerMarkerGlyph.js. */
+const ACCESS_BAND_COLORS = { served: '#3fb950', limited: '#d29922', gap: '#f0883e', desert: '#f85149' };
+const bandColor = ['match', ['downcase', ['to-string', ['coalesce', ['get', 'access_band'], '']]],
+  'served', ACCESS_BAND_COLORS.served, 'limited', ACCESS_BAND_COLORS.limited, 'gap', ACCESS_BAND_COLORS.gap,
+  'desert', ACCESS_BAND_COLORS.desert, 'rgba(0,0,0,0)'];
+const riskColor = ['case',
+  ['==', ['downcase', ['to-string', ['coalesce', ['get', 'risk_band'], '']]], 'high'], '#ff3b30',
+  ['==', ['downcase', ['to-string', ['coalesce', ['get', 'risk_band'], '']]], 'medium'], '#ff7a00',
+  ['all', ['==', ['downcase', ['to-string', ['coalesce', ['get', 'risk_band'], '']]], 'low'], ['<', ['to-number', ['coalesce', ['get', 'severity'], 1]], 0.08]], '#8bc34a',
+  ['==', ['downcase', ['to-string', ['coalesce', ['get', 'risk_band'], '']]], 'low'], '#ffb300',
+  'rgba(0,0,0,0)'];
+
+/* style-layer id -> panel layer id, for click cards on layers that are not
+ * named <id>-icons / <id>-clusters (lines, polygons, vector tiles). */
+const pickLayers = new Map();
+window.__pickLayers = pickLayers;
+
+/* Chip colours from src/data/markerClusters.js chipHeat(). */
+const CHIP_STEPS = [[0, '#689660'], [8, '#5c9450'], [18, '#b09232'], [40, '#ba642c'], [110, '#aa3e2c']];
+const chipCount = ['coalesce', ['get', 'point_count'], 1];
+const chipColor = ['step', chipCount, CHIP_STEPS[0][1]];
+for (let i = 1; i < CHIP_STEPS.length; i++) chipColor.push(CHIP_STEPS[i][0], CHIP_STEPS[i][1]);
+/* Cluster chips scale with zoom only. Nesting a step-per-feature expression
+ * inside a multiplication silently produced no discs at all, so this stays a
+ * plain zoom interpolation - the count is written on the chip instead. */
+const chipRadius = ['interpolate', ['linear'], ['zoom'], 0.9, 7, 3, 9, 6, 12, 9, 15, 12, 18, 16, 22];
+
+function hazardKind(props) {
+  const h = String(props.hazard || props.hazard_type || props.type || '').toLowerCase();
+  if (/earthquake|quake|seismic|tremor/.test(h)) return 'hazard-quake';
+  if (/flood|surge|rain|inundat/.test(h)) return 'hazard-flood';
+  if (/wildfire|fire|flame|burn|forest/.test(h)) return 'hazard-fire';
+  if (/cyclone|hurricane|typhoon|storm|wind/.test(h)) return 'hazard-cyclone';
+  return 'hazard';
+}
+
+function featurePoint(feature) {
+  const g = feature?.geometry;
+  const ring = g?.type === 'Point' ? [g.coordinates]
+    : g?.type === 'LineString' ? g.coordinates
+    : g?.type === 'Polygon' ? g.coordinates?.[0]
+    : g?.type === 'MultiPolygon' ? g.coordinates?.[0]?.[0] : null;
+  const pts = (ring || []).filter((p) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]));
+  if (!pts.length) return null;
+  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+}
+
+function parseGeojsonLines(text) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try { out.push(JSON.parse(line)); } catch { /* skip malformed line */ }
+  }
+  return out;
+}
+
+async function sprite(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
+}
+
+/* Integer only: a fractional pixelRatio rounds the sprite rect to zero and
+ * the icon silently never draws in this maplibre build. */
+function iconPixelRatio(img) {
+  return Math.max(1, Math.round(img.naturalHeight / 140));
+}
+
+const loaded = new Map();
+const stats = {};
+window.__layerStats = stats;
+
+/* The manifest is a build artifact and the served root varies: the app's
+ * preview server mounts the project root (manifest at /dist/maplibre/), while
+ * a plain `vite preview` serves dist/ itself (manifest at /maplibre/). Try
+ * both and keep the base the winner came from, so every asset path in the
+ * manifest resolves against the same directory. A missing manifest returns the
+ * app's HTML shell with a 200, so the body is sniffed for JSON rather than
+ * trusting the status code. */
+let manifest;
+let manifestBase = './';
+for (const candidate of ['./maplibre/manifest.json', './dist/maplibre/manifest.json']) {
+  try {
+    const res = await fetch(candidate + '?t=' + Date.now());
+    if (!res.ok) continue;
+    const body = await res.text();
+    if (!body.trimStart().startsWith('{')) continue;
+    manifest = JSON.parse(body);
+    /* Asset paths inside the manifest are relative to the ROOT that holds
+     * maplibre/ (e.g. "assets/foo.geojsonl"), not to the manifest's folder. */
+    manifestBase = candidate.replace(/maplibre\/manifest\.json.*$/, '');
+    break;
+  } catch (e) { /* try the next candidate */ }
+}
+if (!manifest) {
+  fatal('manifest failed to load: not found at /maplibre/manifest.json or /dist/maplibre/manifest.json\n(run `npm run build`)');
+  throw new Error('manifest not found');
+}
+
+/* Resolve a manifest-relative asset path against the manifest's own folder. */
+const assetUrl = (path) => manifestBase + path;
+
+/* The cover is on screen while the map is still loading, and the map takes a
+ * while on a small GPU. Wire Enter NOW so an early click is never swallowed:
+ * it is remembered and honoured the moment the globe is ready. */
+let pendingEnter = false;
+let enterHandler = null;
+const coverEnterButton = document.querySelector('.gev-enter');
+coverEnterButton?.addEventListener('click', () => {
+  if (enterHandler) { enterHandler(); return; }
+  pendingEnter = true;
+  coverEnterButton.disabled = true;
+  coverEnterButton.textContent = 'Preparing live globe...';
+  const status = document.querySelector('.gev-loading');
+  if (status) { status.hidden = false; status.textContent = 'Loading the 3D world and live layers'; }
+});
+
+// The cover's rotating preview globe uses the same Blue Marble as the app.
+try {
+  document.querySelector('.gev-globe-texture')?.style.setProperty('--gev-marble-preview', `url("${assetUrl(manifest.textures.marble)}")`);
+} catch { /* cover absent */ }
+
+let dawn = null;
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    glyphs: manifest.glyphs,
+    projection: { type: 'globe' },
+    sources: {
+      imagery: {
+        type: 'raster',
+        tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        /* Measured, not guessed: Esri World_Imagery still returns real tiles
+         * at z17 and z18 (Tokyo 21/18 KB, Amritsar 17/5 KB), and from z19 up
+         * it returns the same 2521-byte "no imagery here" placeholder for
+         * every tile. A maxzoom of 16 therefore threw away two usable levels
+         * and made deep zoom a 64x magnification of a single texel - the flat
+         * map read as "the tiles disappeared". 18 is the last real level, so
+         * MapLibre stops requesting there and overzooms the sharp tiles
+         * instead of drawing the placeholder. */
+        tileSize: 256, maxzoom: 18, attribution: 'Esri World Imagery',
+      },
+      /* Low-zoom copy of the same imagery, always resident: while the sharp
+       * tiles for a new view are still loading (spin, zoom, fly) this is drawn
+       * underneath instead of the black page, so the globe never goes blank. */
+      'imagery-low': {
+        type: 'raster',
+        tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256, maxzoom: 3,
+      },
+      roads: { type: 'vector', url: manifest.roads, attribution: '© OpenStreetMap contributors' },
+    },
+    layers: [
+      { id: 'transparent-base', type: 'background', paint: { 'background-color': 'rgba(0,0,0,0)' } },
+      { id: 'imagery-low', type: 'raster', source: 'imagery-low', paint: { 'raster-fade-duration': 0 } },
+      { id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 0 } },
+      /* Anchors (invisible): overlay rasters/heatmaps go under roads, labels and every marker; area fills go under labels and markers. */
+      { id: 'gev-raster-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': 'rgba(0,0,0,0)' } },
+      { id: 'road-minor', type: 'line', source: 'roads', 'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'minor', 'residential', 'service']]],
+        paint: { 'line-color': '#c9d4dd', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.4, 12, 1.1, 15, 2.2] } },
+      { id: 'road-primary', type: 'line', source: 'roads', 'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary']]],
+        paint: { 'line-color': '#f0ead6', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 2, 15, 3.4] } },
+      { id: 'road-trunk', type: 'line', source: 'roads', 'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['trunk', 'trunk_link']]],
+        paint: { 'line-color': '#ffe08a', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.1, 12, 2.6, 15, 4.4] } },
+      { id: 'road-motorway', type: 'line', source: 'roads', 'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'motorway_link']]],
+        paint: { 'line-color': '#ffb84d', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 12, 3.2, 15, 5.4] } },
+      { id: 'gev-fill-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': 'rgba(0,0,0,0)' } },
+      { id: 'road-labels', type: 'symbol', source: 'roads', 'source-layer': 'transportation_name', minzoom: 11,
+        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-padding': 4 },
+        paint: { 'text-color': '#eef4fa', 'text-halo-color': '#0b1420', 'text-halo-width': 1.4 } },
+      { id: 'place-labels', type: 'symbol', source: 'roads', 'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town']]], minzoom: 4,
+        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 9, 15], 'text-font': ['Noto Sans Regular'], 'text-padding': 5, 'text-transform': 'uppercase' },
+        paint: { 'text-color': '#ffffff', 'text-halo-color': '#0b1420', 'text-halo-width': 1.6, 'text-opacity': 0.92 } },
+    ],
+  },
+  center: [-40, 25],
+  zoom: 2.4,
+  /* MapLibre's globe projection defaults to minZoom -2, and below zoom 0 the
+   * globe transform is invalid: point geometry (city dots, cluster badges,
+   * the approved 3D art) is projected into the sea and, on this GPU, the
+   * renderer can die outright. Clamp at 0 so the globe stays a globe. */
+  minZoom: 0.9,
+  maxZoom: 22,
+  maxPitch: 85,
+  antialias: true,
+  /* Render stability while the camera moves: no symbol cross-fade (labels
+   * popping in/out looked like flicker), a larger tile cache so tiles seen a
+   * moment ago are still there after a spin, and pending tiles are not
+   * cancelled mid-zoom (cancelled tiles were the black holes). */
+  fadeDuration: 0,
+  maxTileCacheSize: 600,
+  cancelPendingTileRequestsWhileZooming: false,
+  refreshExpiredTiles: false,
+});
+window.__map = map;
+/* "Enable every layer" used to add each imagery overlay ON TOP of every
+ * marker, so the daily MODIS/VIIRS mosaics (black where no swath or at night,
+ * white cloud) and the IR cloud strips buried the map. Any overlay added
+ * without an explicit position now goes under the anchors above. */
+{
+  const addLayerRaw = map.addLayer.bind(map);
+  map.addLayer = (layer, beforeId) => {
+    if (beforeId === undefined && layer && typeof layer === 'object') {
+      if ((layer.type === 'raster' || layer.type === 'heatmap') && map.getLayer('gev-raster-anchor')) beforeId = 'gev-raster-anchor';
+      else if (layer.type === 'fill' && map.getLayer('gev-fill-anchor')) beforeId = 'gev-fill-anchor';
+    }
+    return addLayerRaw(layer, beforeId);
+  };
+}
+
+/* The layers panel covers the right edge. Pad the map by its width so the
+ * globe sits in the middle of what the visitor can actually see rather than
+ * half-hidden behind the panel. */
+const centreForPanel = () => {
+  const panel = document.getElementById('panel');
+  const rect = panel ? panel.getBoundingClientRect() : { width: 0, height: 0 };
+  /* On a narrow screen the panel is a bottom sheet: pad the bottom instead. */
+  const narrow = window.innerWidth <= 640;
+  const pad = narrow
+    ? { top: 0, bottom: Math.min(Math.round(rect.height), Math.round(window.innerHeight * 0.5)), left: 0, right: 0 }
+    : { top: 0, bottom: 0, left: 0, right: rect.width > 200 ? Math.round(rect.width) : 0 };
+  try { map.setPadding(pad); } catch { /* not ready */ }
+};
+document.querySelector('#panel h1')?.addEventListener('click', () => {
+  if (window.innerWidth > 640) return;
+  document.getElementById('panel').classList.toggle('folded');
+  setTimeout(centreForPanel, 50);
+});
+centreForPanel();
+window.addEventListener('resize', centreForPanel);
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+map.on('error', (e) => console.error('[maplibre]', (e && e.error && e.error.message) || e));
+
+/* ------------------------------------------------------------------ */
+/* Hybrid 3D: photoreal tiles under the map's symbols.                  */
+/* ------------------------------------------------------------------ */
+let photoreal = null;
+let mode = 'auto'; // auto | 3d | 2d
+let photorealOn = false;
+
+/* The 3D tiles renderer is created on first use, not at map load, and never
+ * while the map is hidden (the dawn owns the screen then). */
+function ensurePhotoreal() {
+  if (photoreal) return photoreal;
+  const el = document.getElementById('photoreal');
+  if (!el || map.getContainer().style.visibility === 'hidden') return null;
+  try {
+    const q3 = new URLSearchParams(location.search);
+    photoreal = initPhotoreal(el, PHOTO_KEY, { fov: 36.87, cacheMB: Number(q3.get('cache3d')) || 128 });
+    photoreal.setEnabled(false);
+    syncPhotorealCamera();
+  } catch (e) {
+    console.error('[photoreal]', e);
+    photoreal = null;
+  }
+  return photoreal;
+}
+
+/* Camera distance to the ground point in metres (the photoreal camera uses
+ * exactly this). z10 is about 82 km, z13.2 about 9 km, z15 about 2.5 km. */
+const EARTH_CIRCUMFERENCE = 40075017;
+const EARTH_RADIUS = 6378137;
+function cameraDistance() {
+  const t = map._camera?.transform;
+  if (!t || !t.worldSize) return Infinity;
+  const toCenter = (t.cameraToCenterDistance / t.worldSize) * EARTH_CIRCUMFERENCE;
+  if (!Number.isFinite(toCenter)) return Infinity;
+  /* cameraToCenterDistance reaches the globe centre. Altitude is what
+   * the photoreal camera needs, or deep zoom stops near 400 m and the
+   * tiles slide off the vector lines. */
+  const altitude = toCenter - EARTH_RADIUS;
+  if (!Number.isFinite(altitude)) return Infinity;
+  return Math.max(8, altitude);
+}
+
+function syncPhotorealCamera() {
+  if (!photoreal) return;
+  const distance = cameraDistance();
+  /* Far above the 3D range there is nothing to show and the tiles loader
+   * would chase the planet; the renderer itself also parks above 32 km. */
+  if (!Number.isFinite(distance) || distance > 140000) return;
+  const center = map.getCenter();
+  photoreal.setView(center.lat, center.lng, distance, map.getBearing(), map.getPitch());
+}
+
+/* When the 3D world is shown. Decided by zoom with hysteresis -
+ * it turns on below ON and only turns off above OFF - and it is NOT tied to
+ * gestures any more. The old code switched the 3D tiles off on every
+ * movestart and back on at moveend (and toggled exactly at one zoom), which
+ * is what made the buildings vanish and reappear on every drag or zoom. */
+const PHOTOREAL_RANGE = {
+  '3d': { on: 11.0, off: 10.6 },   // the "Open the 3D map" view lands at z11.2
+  auto: { on: 13.2, off: 12.8 },
+};
+function applyPhotorealVisibility() {
+  const zoom = map.getZoom();
+  const range = PHOTOREAL_RANGE[mode] || PHOTOREAL_RANGE.auto;
+  const want = mode === '2d' ? false
+    : photorealOn === true ? zoom >= range.off
+    : zoom >= range.on;
+  if (want && !photoreal) ensurePhotoreal();
+  if (!photoreal) return;
+  if (want === photorealOn) return;
+  photorealOn = want;
+  const el = document.getElementById('photoreal');
+  el.style.transition = 'opacity .6s ease';
+  el.style.opacity = want ? '1' : '0';
+  /* The raster imagery stays on until the 3D tiles for this view have
+   * actually loaded (not just "some tile exists"), then steps aside; it comes
+   * back only when the 3D world is switched off. */
+  if (!want) {
+    imageryHidden = false;
+    clearTimeout(paintWatcher);
+    showImagery(true);
+  } else {
+    waitForPhotorealPaint();
+  }
+  if (want) syncPhotorealCamera();
+  photoreal.setEnabled(want);
+  for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('active', b.dataset.mode === mode);
+}
+window.__photorealState = () => (photoreal ? { on: photorealOn, imageryHidden, coveredBecause, ...(photoreal.state ? photoreal.state() : {}) } : null);
+
+map.on('move', syncPhotorealCamera);
+map.on('render', syncPhotorealCamera);
+/* Re-checking during a zoom is safe now that nothing else toggles the 3D
+ * world: with hysteresis it flips at most once per crossing. Throttled. */
+/* No zoom-event toggles any more: the 3D on/off decision is made only at
+ * moveend (and on explicit mode changes), never in the middle of a gesture. */
+let gestureMoving = false;
+map.on('movestart', () => { gestureMoving = true; });
+let imageryHidden = false;
+let paintWatcher = 0;
+let imageryOpacity = 1;
+let fadeTimer = 0;
+/* Why the flat map is covering the 3D world right now. 'empty' = the 3D had
+ * nothing to draw, 'context' = the WebGL context died. null = the 3D world
+ * is on show. */
+let coveredBecause = null;
+/* Opacity, not visibility: a layer with visibility 'none' stops requesting
+ * tiles, so when it came back for a spin it had nothing loaded = black. */
+/* The flat raster lives in the MAP canvas, which is ABOVE the 3D canvas, so
+ * swapping between them is a hard cover. Cross-fade it instead: a hard
+ * switch reads as the 3D world blinking out and in while you zoom. */
+function showImagery(on, instant) {
+  const to = on ? 1 : 0;
+  const from = imageryOpacity;
+  clearInterval(fadeTimer);
+  const apply = (v) => {
+    imageryOpacity = v;
+    try {
+      map.setPaintProperty('imagery', 'raster-opacity', v);
+      map.setPaintProperty('imagery-low', 'raster-opacity', v);
+    } catch { /* not ready */ }
+  };
+  if (instant || from === to) { apply(to); harmandirPhotoreal(!on); return; }
+  const t0 = performance.now();
+  fadeTimer = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / 450);
+    apply(from + (to - from) * k);
+    if (k >= 1) { clearInterval(fadeTimer); harmandirPhotoreal(!on); }
+  }, 30);
+}
+/* Where the ground is that the 3D tiles we are showing belong to. When the
+ * camera moves to a NEW piece of ground, the tiles of the old one stay drawn
+ * until the new ones arrive - showing the old buildings over the new place
+ * is worse than showing the flat map for a moment. Zooming in on the SAME
+ * place is not a new place: the parent tile covers it while its children
+ * download, so that must never trigger the cover. */
+let photorealGround = null;
+function groundMovedMeters() {
+  if (!photorealGround) return 0;
+  const c = map.getCenter();
+  const dy = (c.lat - photorealGround.lat) * 111320;
+  const dx = (c.lng - photorealGround.lng) * 111320 * Math.cos((c.lat * Math.PI) / 180);
+  return Math.hypot(dx, dy);
+}
+function checkPhotorealGround() {
+  if (!photoreal || !photorealOn || !photoreal.state) return;
+  if (!imageryHidden) return;
+  if (groundMovedMeters() < 800) return;
+  /* At moveend the tile loader has not re-evaluated the new view yet, so
+   * downloading/queued still read 0 and the old ground looks "settled".
+   * Give it a moment, then cover if the new ground is still coming in. */
+  let tries = 0;
+  const attempt = () => {
+    if (!photoreal || !photorealOn || !imageryHidden) return;
+    if (groundMovedMeters() < 800) return;
+    const st = photoreal.state();
+    const busy = (st.downloading || 0) > 0 || (st.queued || 0) > 0 || (st.parsing || 0) > 0 || (st.progress ?? 1) < 0.85;
+    if (!busy) return;
+    coveredBecause = 'ground';
+    imageryHidden = false;
+    showImagery(true);
+    waitForPhotorealPaint({ noStall: true });
+  };
+  const tick = () => {
+    if (tries++ > 6) return;
+    const st = photoreal && photoreal.state ? photoreal.state() : null;
+    if (!st) return;
+    const busy = (st.downloading || 0) > 0 || (st.queued || 0) > 0 || (st.parsing || 0) > 0 || (st.progress ?? 1) < 0.85;
+    if (busy) { attempt(); return; }
+    setTimeout(tick, 500);
+  };
+  tick();
+}
+function waitForPhotorealPaint(opts) {
+  if (imageryHidden || !photoreal) return;
+  clearTimeout(paintWatcher);
+  const startedAt = Date.now();
+  const allowStall = !(opts && opts.noStall);
+  let lastProgress = -1;
+  let lastProgressAt = startedAt;
+  const check = () => {
+    if (!photoreal || !photorealOn) return;
+    const st = photoreal.state ? photoreal.state() : {};
+    const prog = st.progress ?? 0;
+    if (prog !== lastProgress) { lastProgress = prog; lastProgressAt = Date.now(); }
+    const ready = !gestureMoving && photoreal.isReady();
+    /* Tile errors can keep the queue from ever reaching 85 % - then the 3D
+     * world never comes out at all and the map stays flat for good. If the
+     * load has stalled but something IS drawn, show it: a half-loaded 3D
+     * beats a flat map that never gives way. */
+    /* A stall only counts as "good enough" when the 3D canvas really holds a
+     * picture: Google's tileset can finish loading and still paint an empty
+     * navy void, and covering the flat map with that is exactly what leaves
+     * the map as nothing but street lines. */
+    /* A uniform grey sheet is not a city. The tileset reports tiles visible
+     * and paints a flat backdrop while the real mesh is still parsing;
+     * covering the satellite with that leaves only street lines. */
+    const hasPicture = photoreal.hasPicture ? photoreal.hasPicture() : false;
+    const stalled = allowStall && hasPicture && !gestureMoving && prog > 0 && st.visible > 0 && Date.now() - lastProgressAt > 8000;
+    if ((ready || stalled) && hasPicture) {
+      imageryHidden = true;
+      coveredBecause = null;
+      const c = map.getCenter();
+      photorealGround = { lat: c.lat, lng: c.lng };
+      showImagery(false);
+      return;
+    }
+    if (Date.now() - startedAt < 60000) paintWatcher = setTimeout(check, 350);
+  };
+  paintWatcher = setTimeout(check, 350);
+}
+
+/* Arriving somewhere new (search, fly, a long drag) the 3D tiles there are
+ * not loaded yet. Bring the imagery back underneath until they are, instead
+ * of showing an empty black ground. */
+/* The flat imagery sits in the MAP canvas, i.e. ABOVE the 3D canvas, so
+ * re-showing it covers the buildings. The old test was "visible tiles === 0"
+ * - but that reads 0 for a moment on EVERY REPLACE refinement (the parent
+ * tile is swapped for its children), i.e. exactly while you zoom. So the
+ * cover went on mid-zoom and came off again when you stopped: the 3D world
+ * blinked out and in. "Empty" now means the 3D has nothing to draw AND
+ * nothing on the way - tiles still downloading are the 3D arriving, not the
+ * 3D dying. The cover also needs 2.5 s to persist, not 1.5 s. */
+let emptySince = 0;
+setInterval(() => {
+  if (!photoreal || !photorealOn || !photoreal.state) { emptySince = 0; return; }
+  const st = photoreal.state();
+  /* A lost WebGL context blanks the 3D canvas. Cover it with the flat map
+   * so the user gets a map instead of a black hole, and take the cover off
+   * as soon as the context is back and there is something to draw. */
+  if (st.contextIsLost) {
+    emptySince = 0;
+    if (coveredBecause !== 'context') {
+      coveredBecause = 'context';
+      imageryHidden = false;
+      showImagery(true);
+    }
+    return;
+  }
+  if (coveredBecause === 'context') {
+    if (st.visible > 0) {
+      coveredBecause = null;
+      imageryHidden = true;
+      showImagery(false);
+    }
+    return;
+  }
+  /* While a gesture is running the 3D keeps rendering; never judge it now. */
+  if (gestureMoving) { emptySince = 0; return; }
+  /* Waiting for a new piece of ground: waitForPhotorealPaint owns that. */
+  if (coveredBecause === 'ground') { emptySince = 0; return; }
+  const busy = (st.downloading || 0) > 0 || (st.parsing || 0) > 0 || (st.queued || 0) > 0;
+  const empty = st.visible === 0 && !busy;
+  if (!empty) {
+    emptySince = 0;
+    /* It had nothing, now it has: take the cover off again. */
+    if (coveredBecause === 'empty' && st.visible > 0) {
+      coveredBecause = null;
+      imageryHidden = true;
+      showImagery(false);
+    }
+    return;
+  }
+  if (!emptySince) { emptySince = Date.now(); return; }
+  if (Date.now() - emptySince > 2500 && coveredBecause === null) {
+    emptySince = 0;
+    coveredBecause = 'empty';
+    imageryHidden = false;
+    showImagery(true);
+  }
+}, 500);
+
+/* A WebGL context that does not come back means a dead 3D world - and on a
+ * shared-memory GPU under load that is exactly what happens. Rebuild the
+ * renderer instead of leaving the map flat for good: the tiles are fetched
+ * again, and the flat map covers the gap until they are in. */
+let contextLostSince = 0;
+setInterval(() => {
+  if (!photoreal || !photoreal.state) { contextLostSince = 0; return; }
+  const st = photoreal.state();
+  if (!st.contextIsLost) { contextLostSince = 0; return; }
+  if (!contextLostSince) { contextLostSince = Date.now(); return; }
+  if (Date.now() - contextLostSince < 8000) return;
+  contextLostSince = 0;
+  try { photoreal.destroy(); } catch { /* already gone */ }
+  photoreal = null;
+  photorealOn = false;
+  coveredBecause = 'context';
+  imageryHidden = false;
+  showImagery(true);
+  /* Rebuild on the next tick: ensurePhotoreal() makes a fresh renderer and
+   * the swap logic takes it from there. */
+  setTimeout(() => { applyPhotorealVisibility(); }, 300);
+}, 1000);
+
+/* ?debug3d=1 - on-screen state of the 3D world, so a real-GPU session can be
+ * read off the screen (temporary diagnostic, off by default). */
+if (new URLSearchParams(location.search).get('debug3d') === '1') {
+  const box = document.createElement('div');
+  box.id = 'debug3d';
+  box.style.cssText = 'position:fixed;left:8px;top:40px;z-index:99999;font:11px/1.35 ui-monospace,Consolas,monospace;color:#e8f5e9;background:rgba(0,0,0,.72);border:1px solid #ffd166;border-radius:6px;padding:6px 8px;pointer-events:none;white-space:pre;min-width:210px';
+  document.body.append(box);
+  let lastFrames = 0, lastT = performance.now();
+  setInterval(() => {
+    const st = photoreal && photoreal.state ? photoreal.state() : null;
+    const now = performance.now();
+    const fps = st ? Math.round(((st.frames - lastFrames) * 1000) / (now - lastT)) : 0;
+    if (st) lastFrames = st.frames; lastT = now;
+    let img = '?';
+    try { img = String(map.getPaintProperty('imagery', 'raster-opacity') ?? 1); } catch { /* */ }
+    const el = document.getElementById('photoreal');
+    box.textContent = [
+      'debug3d  ' + new Date().toLocaleTimeString(),
+      'mode ' + mode + '  zoom ' + map.getZoom().toFixed(2) + '  dist ' + (cameraDistance() / 1000).toFixed(1) + ' km',
+      '3D on ' + photorealOn + '  canvas opacity ' + (el ? el.style.opacity || '1' : '-'),
+      'flat imagery ' + (imageryHidden ? 'HIDDEN' : 'SHOWN') + ' (opacity ' + img + ')  moving ' + gestureMoving,
+      st ? 'tiles drawn ' + st.visible + '  active ' + st.active + '  cached ' + st.loaded : 'renderer not created',
+      st ? 'load ' + Math.round(st.progress * 100) + '%  dl ' + st.downloading + '  parse ' + st.parsing + '  queue ' + st.queued + '  err ' + st.errorTarget : '',
+      st ? 'cache ' + st.cacheMB + ' / ' + st.cacheMaxMB + ' MB  gpu ' + st.gpuObjects : '',
+      st ? '3D fps ' + fps + '  running ' + st.running + '  ctx lost ' + st.contextLost + (st.contextIsLost ? ' (NOW)' : '') : '',
+    ].join('\n');
+  }, 250);
+}
+
+let clampingFloor = false;
+const clampZoomFloor = () => {
+  if (clampingFloor || map.getZoom() >= 0.9) return;
+  /* Instant and guarded: an animated ease here re-enters on its own moveend
+   * and fights the next wheel step, which froze zoom at the floor. */
+  clampingFloor = true;
+  try { map.setZoom(0.9); } finally { clampingFloor = false; }
+};
+
+/* The floor has to hold DURING a gesture, not only once it ends. Measured on
+ * this build: a wheel-out run carried zoom to 0.444 while minZoom is 0.9,
+ * because moveend clamped it only after the user stopped scrolling. Below
+ * zoom 0 the globe transform is degenerate, so every further wheel notch -
+ * in OR out - did nothing. That is the "map will not zoom here" report.
+ * Correcting on 'zoom' keeps the camera inside the valid range the whole
+ * time; the clampingFloor guard makes the nested setZoom a no-op. */
+map.on('zoom', clampZoomFloor);
+
+/* No movestart handler for the 3D world: it keeps rendering through drags,
+ * zooms and flights. The GPU guard is distance-based instead (the renderer
+ * stops pulling tiles above 70 km, and the switch above turns it off), so a
+ * long flight still cannot queue the whole planet. */
+map.on('moveend', () => { gestureMoving = false; clampZoomFloor(); applyPhotorealVisibility(); checkPhotorealGround(); });
+
+/* ------------------------------------------------------------------ */
+/* Interaction gate: no GeoJSON re-tiling while the camera moves.       */
+/* ------------------------------------------------------------------ */
+/* Live feeds (satellites every 3 s, aircraft, quakes...) used to call
+ * setData in the middle of a spin or zoom; each call re-tiles the source on
+ * the worker and re-places every symbol, which is what made icons blink and
+ * frames stall. While the camera moves the newest data per source is held
+ * and applied once it settles. Paused entirely while the tab is hidden. */
+let interacting = false;
+let interactStartedAt = 0;
+let flushTimer = 0;
+const heldData = new Map();
+const dataGate = { applied: 0, held: 0, appliedWhileMoving: 0 };
+window.__dataGate = dataGate;
+const GeoJSONProto = maplibregl.GeoJSONSource && maplibregl.GeoJSONSource.prototype;
+const rawSetData = GeoJSONProto ? GeoJSONProto.setData : null;
+if (GeoJSONProto && !GeoJSONProto.__gevGated) {
+  GeoJSONProto.__gevGated = true;
+  GeoJSONProto.setData = function gatedSetData(data, ...rest) {
+    // hold during a gesture, but never longer than 8 s (a long fly still updates)
+    if (interacting && Date.now() - interactStartedAt < 8000) { heldData.set(this, [data, rest]); dataGate.held++; return this; }
+    dataGate.applied++;
+    if (map.isMoving()) dataGate.appliedWhileMoving++;
+    return rawSetData.call(this, data, ...rest);
+  };
+}
+const flushHeldData = () => {
+  for (const [src, [data, rest]] of heldData) {
+    try { dataGate.applied++; rawSetData.call(src, data, ...rest); } catch { /* source removed */ }
+  }
+  heldData.clear();
+};
+map.on('movestart', () => { interactStartedAt = Date.now(); interacting = true; clearTimeout(flushTimer); });
+map.on('moveend', () => {
+  clearTimeout(flushTimer);
+  // a short settle so wheel-zoom steps and inertia count as one gesture
+  flushTimer = setTimeout(() => { if (map.isMoving()) return; interacting = false; flushHeldData(); }, 300);
+});
+const liveTicksPaused = () => document.hidden || (interacting && Date.now() - interactStartedAt < 8000);
+window.__liveTicksPaused = liveTicksPaused;
+
+/* GPU context loss (driver reset, sleep, too many tabs): say so, and repaint
+ * when the browser hands the context back instead of leaving a dead canvas. */
+map.on('webglcontextlost', () => { say('Graphics context lost - restoring the globe...', true); });
+map.on('webglcontextrestored', () => { say('Globe restored'); map.triggerRepaint(); setTimeout(() => say(''), 2500); });
+
+/* ------------------------------------------------------------------ */
+/* Layers                                                              */
+/* ------------------------------------------------------------------ */
+
+/* One hard cutoff for every clustered heavy marker layer.
+ * Below MARKER_CUTOFF_ZOOM: only colour-coded number circles (clusters and
+ * unclustered singletons, which render as a circle labelled "1").
+ * At or above the cutoff: only icons — no number circles.
+ * Visibility is driven by layer minzoom/maxzoom (MapLibre hides a layer at
+ * zoom >= maxzoom, and at zoom < minzoom), so the two never overlap.
+ * clusterMaxZoom is cutoff-1 so the source cannot emit clusters past it.
+ * Overlap is allowed on chips and icons so nothing blinks mid-zoom. Live
+ * setData stays gated while the camera moves. Small layers (satellites,
+ * disaster EO, imports, wind, …) stay unclustered and are unchanged. */
+function pointIconLayout(image, sizeExpr, extra = {}) {
+  return {
+    'icon-image': image,
+    'icon-allow-overlap': true,
+    'icon-ignore-placement': true,
+    'icon-padding': 0,
+    'icon-size': sizeExpr,
+    ...extra,
+  };
+}
+const POINT_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 0.9, 0.16, 3, 0.22, 6, 0.32, 9, 0.45, 12, 0.55];
+const MARKER_CUTOFF_ZOOM = 9;
+const CLUSTER_RADIUS = 42;
+const unclusteredFilter = ['!', ['has', 'point_count']];
+const clusterChipPaint = { 'circle-color': chipColor, 'circle-radius': chipRadius, 'circle-stroke-width': 1.6, 'circle-stroke-color': '#fff3d0' };
+const clusterCountPaint = { 'text-color': '#fffdf5', 'text-halo-color': '#3a2600', 'text-halo-width': 0.8 };
+function clusterCountLayout(field) {
+  return {
+    'text-field': field,
+    'text-size': ['interpolate', ['linear'], ['zoom'], 0.8, 7, 3, 9, 6, 11, 9, 12],
+    'text-font': ['Noto Sans Regular'],
+    'text-allow-overlap': true,
+    'text-ignore-placement': true,
+    'text-padding': 0,
+  };
+}
+function addClusterChips(id, sourceId) {
+  /* Number circles only below the cutoff. Singletons the cluster source
+   * leaves unclustered still get a circle labelled "1", not an icon. */
+  map.addLayer({
+    id: `${id}-clusters`, type: 'circle', source: sourceId,
+    maxzoom: MARKER_CUTOFF_ZOOM, filter: ['has', 'point_count'],
+    paint: clusterChipPaint,
+  });
+  map.addLayer({
+    id: `${id}-counts`, type: 'symbol', source: sourceId,
+    maxzoom: MARKER_CUTOFF_ZOOM, filter: ['has', 'point_count'],
+    layout: clusterCountLayout(['to-string', ['get', 'point_count_abbreviated']]),
+    paint: clusterCountPaint,
+  });
+  map.addLayer({
+    id: `${id}-singles`, type: 'circle', source: sourceId,
+    maxzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+    paint: clusterChipPaint,
+  });
+  pickLayers.set(`${id}-singles`, id);
+  map.addLayer({
+    id: `${id}-single-counts`, type: 'symbol', source: sourceId,
+    maxzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+    layout: clusterCountLayout('1'),
+    paint: clusterCountPaint,
+  });
+  return [`${id}-clusters`, `${id}-counts`, `${id}-singles`, `${id}-single-counts`];
+}
+let clusterClickConsumed = false;
+function zoomToCluster(e) {
+  clusterClickConsumed = false;
+  const layers = (map.getStyle()?.layers || [])
+    .map((l) => l.id)
+    .filter((id) => id.endsWith('-clusters') && map.getLayer(id)
+      && map.getLayoutProperty(id, 'visibility') !== 'none');
+  if (!layers.length) return false;
+  const hits = map.queryRenderedFeatures(e.point, { layers });
+  const hit = hits.find((h) => h.properties?.cluster_id != null);
+  if (!hit) return false;
+  const src = map.getSource(hit.source);
+  const cid = hit.properties.cluster_id;
+  const fallback = Math.max(MARKER_CUTOFF_ZOOM, Math.min(map.getMaxZoom(), map.getZoom() + 2));
+  const go = (zoom) => {
+    const coords = hit.geometry?.coordinates;
+    if (!coords) return;
+    map.easeTo({ center: coords, zoom: Math.max(zoom ?? fallback, MARKER_CUTOFF_ZOOM), duration: 450 });
+  };
+  if (!src?.getClusterExpansionZoom) { go(fallback); clusterClickConsumed = true; return true; }
+  try {
+    const r = src.getClusterExpansionZoom(cid);
+    if (r && typeof r.then === 'function') r.then(go).catch(() => go(fallback));
+    else src.getClusterExpansionZoom(cid, (err, z) => go(err ? fallback : z));
+  } catch {
+    go(fallback);
+  }
+  clusterClickConsumed = true;
+  return true;
+}
+
+function addPointLayers(def, sourceId, { iconLayer = true, labelField = true } = {}) {
+  addClusterChips(def.id, sourceId);
+  /* Severity encoding the Cesium markers carry: access band (served /
+   * limited / gap / desert) or hazard risk band, as a disc under the art.
+   * These sit with the icons, never below the cutoff with the number chips. */
+  if (def.band === 'access' || def.kind === 'hazard') {
+    map.addLayer({
+      id: `${def.id}-band`, type: 'circle', source: sourceId,
+      minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+      paint: { 'circle-color': def.kind === 'hazard' ? riskColor : bandColor, 'circle-opacity': 0.78,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.9, 2.2, 4, 4, 8, 7, 12, 11],
+        'circle-stroke-width': 0.6, 'circle-stroke-color': '#1a1206' },
+    });
+    pickLayers.set(`${def.id}-band`, def.id);
+  }
+  if (iconLayer) {
+    map.addLayer({
+      id: `${def.id}-icons`, type: 'symbol', source: sourceId,
+      minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+      layout: pointIconLayout(['get', '_icon'], POINT_ICON_SIZE),
+    });
+    map.addLayer({
+      id: `${def.id}-labels`, type: 'symbol', source: sourceId,
+      minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+      layout: { 'text-field': labelField ? ['coalesce', ['get', 'name:en'], ['get', 'name'], ''] : '', 'text-size': 10.5,
+        'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.05], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
+      paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 },
+    });
+  }
+}
+
+async function loadLayer(def) {
+  if (loaded.has(def.id)) return;
+  if (def.live) return loadLiveLayer(def);
+  const entry = manifest.data[def.id];
+  if (!entry) { stats[def.id] = { error: 'not in manifest' }; setCount(def, 'not in build'); return; }
+  say(`loading ${def.name}…`);
+  /* Hazard exposure is refreshed hourly into src/ by the CareGap pipeline; the
+   * manifest copy is frozen at build time. Read the refreshed file when this
+   * server serves it (read-only), else fall back to the build copy. */
+  let url = assetUrl(entry.file);
+  let fresh = false;
+  if (def.id === 'local-caregap-hazard') {
+    const live = await feeds.freshAsset('/src/data/local_data/hospitals/global/caregap-hazard-global.geojsonl');
+    if (live) { url = live; fresh = true; }
+  }
+  const text = await prefetchLayerText(url);
+  prefetchCache.delete(url);
+  const features = [];
+  for (const f of parseGeojsonLines(text)) {
+    const pt = featurePoint(f);
+    if (!pt) continue;
+    f.geometry = { type: 'Point', coordinates: pt };
+    f.properties = f.properties || {};
+    f.properties._icon = def.kind === 'hazard' ? hazardKind(f.properties) : def.kind;
+    features.push(f);
+  }
+  const fc = { type: 'FeatureCollection', features };
+  loaded.set(def.id, fc);
+  stats[def.id] = { features: features.length, enabled: true, note: fresh ? 'refreshed file' : 'build copy' };
+  map.addSource(def.id, { type: 'geojson', data: fc, cluster: true, clusterRadius: CLUSTER_RADIUS, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
+  addPointLayers(def, def.id);
+  trackLayers(def, ['-clusters', '-counts', '-singles', '-single-counts', '-band', '-icons', '-labels'].map((x) => def.id + x));
+  setCount(def, features.length);
+  say(`${def.name}: ${features.length.toLocaleString()} features`);
+  /* The hazard model is re-run hourly by the CareGap pipeline: re-read it
+   * every 30 min while it is served, so the exposure points stay current. */
+  if (fresh) {
+    every(def, 1800, async () => {
+      const liveUrl = await feeds.freshAsset('/src/data/local_data/hospitals/global/caregap-hazard-global.geojsonl');
+      if (!liveUrl) return;
+      prefetchCache.delete(liveUrl);
+      const t2 = await prefetchLayerText(liveUrl);
+      prefetchCache.delete(liveUrl);
+      const next = [];
+      for (const f of parseGeojsonLines(t2)) {
+        const pt = featurePoint(f);
+        if (!pt) continue;
+        f.geometry = { type: 'Point', coordinates: pt };
+        f.properties = f.properties || {};
+        f.properties._icon = hazardKind(f.properties);
+        next.push(f);
+      }
+      if (!next.length) return;
+      const fc2 = { type: 'FeatureCollection', features: next };
+      loaded.set(def.id, fc2);
+      map.getSource(def.id)?.setData(fc2);
+      stats[def.id] = { ...stats[def.id], features: next.length };
+      setCount(def, next.length);
+    });
+  }
+}
+
+/* ---------------- custom glyphs (no approved art covers these) ---------- */
+function glyphImage(draw) {
+  const S = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.translate(S / 2, S / 2);
+  draw(g, S);
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = c.toDataURL('image/png');
+  });
+}
+const GOLD = '#ffd166', GOLD_D = '#b98a2f', INK = '#241706';
+async function registerGlyphs() {
+  const defs = {
+    satellite: (g) => {
+      g.fillStyle = GOLD; g.fillRect(-9, -7, 18, 14);
+      g.fillStyle = '#3b6ea5'; g.fillRect(-22, -5, 11, 10); g.fillRect(11, -5, 11, 10);
+      g.strokeStyle = GOLD_D; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, -7); g.lineTo(0, -16); g.lineTo(8, -20); g.stroke();
+      g.beginPath(); g.arc(8, -20, 2.4, 0, Math.PI * 2); g.fill();
+    },
+    launch: (g) => {
+      g.fillStyle = GOLD; g.beginPath();
+      g.moveTo(0, -22); g.quadraticCurveTo(11, -4, 8, 12); g.lineTo(-8, 12); g.quadraticCurveTo(-11, -4, 0, -22); g.fill();
+      g.fillStyle = GOLD_D; g.beginPath(); g.moveTo(-8, 4); g.lineTo(-16, 16); g.lineTo(-8, 12); g.fill();
+      g.beginPath(); g.moveTo(8, 4); g.lineTo(16, 16); g.lineTo(8, 12); g.fill();
+      g.fillStyle = '#ff8c42'; g.beginPath(); g.moveTo(-5, 13); g.lineTo(0, 24); g.lineTo(5, 13); g.fill();
+    },
+    cctv: (g) => {
+      g.fillStyle = '#aab7c4'; g.fillRect(-16, -12, 24, 14);
+      g.fillStyle = INK; g.beginPath(); g.arc(2, -5, 5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = GOLD; g.beginPath(); g.arc(2, -5, 2.2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#8fa3b2'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(8, 2); g.lineTo(16, 10); g.lineTo(16, 20); g.stroke();
+    },
+    radio: (g) => {
+      g.strokeStyle = GOLD; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, 20); g.lineTo(0, -14); g.moveTo(-10, 20); g.lineTo(0, -2); g.lineTo(10, 20); g.stroke();
+      g.fillStyle = '#ff6b6b'; g.beginPath(); g.arc(0, -18, 3.4, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = GOLD_D; g.lineWidth = 2.2;
+      for (const r of [7, 12, 17]) { g.beginPath(); g.arc(0, -18, r, -Math.PI * 0.82, -Math.PI * 0.18); g.stroke(); }
+    },
+    transit: (g) => {
+      g.fillStyle = '#8fd3a7'; g.fillRect(-14, -16, 28, 30);
+      g.fillStyle = '#dff5e7'; g.fillRect(-10, -11, 20, 10);
+      g.fillStyle = INK; g.fillRect(-10, 2, 6, 7); g.fillRect(4, 2, 6, 7);
+      g.fillStyle = '#2b2b2b'; g.beginPath(); g.arc(-7, 16, 3.2, 0, Math.PI * 2); g.arc(7, 16, 3.2, 0, Math.PI * 2); g.fill();
+    },
+    bike: (g) => {
+      g.strokeStyle = GOLD; g.lineWidth = 3.4;
+      g.beginPath(); g.arc(-11, 8, 8, 0, Math.PI * 2); g.moveTo(19, 8); g.arc(11, 8, 8, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(-11, 8); g.lineTo(-2, -8); g.lineTo(8, -8); g.lineTo(11, 8); g.moveTo(-2, -8); g.lineTo(2, 8); g.stroke();
+    },
+    install: (g) => {
+      g.fillStyle = '#7fd4e8'; g.beginPath();
+      g.moveTo(0, -20); g.lineTo(17, -12); g.lineTo(17, 6); g.lineTo(0, 20); g.lineTo(-17, 6); g.lineTo(-17, -12); g.closePath(); g.fill();
+      g.fillStyle = INK; g.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        g.lineTo(Math.cos(a) * 8, Math.sin(a) * 8);
+        g.lineTo(Math.cos(a + Math.PI / 5) * 3.4, Math.sin(a + Math.PI / 5) * 3.4);
+      }
+      g.closePath(); g.fill();
+    },
+    'aircraft-mil': (g) => {
+      // Olive-gold airframe silhouette (no approved art exists for military aircraft).
+      g.fillStyle = '#b5b37a'; g.strokeStyle = INK; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(0, -24); g.lineTo(4, -8); g.lineTo(22, 2); g.lineTo(22, 7); g.lineTo(4, 2); g.lineTo(3, 16);
+      g.lineTo(9, 21); g.lineTo(9, 24); g.lineTo(0, 21); g.lineTo(-9, 24); g.lineTo(-9, 21); g.lineTo(-3, 16); g.lineTo(-4, 2);
+      g.lineTo(-22, 7); g.lineTo(-22, 2); g.lineTo(-4, -8); g.closePath(); g.fill(); g.stroke();
+    },
+    bhote: (g) => {
+      // Flood marker: a gold-rimmed water drop with wave lines (not a rocket).
+      g.fillStyle = '#38bdf8'; g.strokeStyle = GOLD; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(0, -22); g.bezierCurveTo(14, -4, 16, 6, 0, 20); g.bezierCurveTo(-16, 6, -14, -4, 0, -22); g.fill(); g.stroke();
+      g.strokeStyle = '#e0f2fe'; g.lineWidth = 2;
+      for (const y of [2, 9]) { g.beginPath(); g.moveTo(-8, y); g.quadraticCurveTo(-4, y - 3, 0, y); g.quadraticCurveTo(4, y + 3, 8, y); g.stroke(); }
+    },
+    wind: (g) => {
+      g.fillStyle = GOLD;
+      g.beginPath(); g.moveTo(0, -22); g.lineTo(9, -6); g.lineTo(3.6, -6); g.lineTo(3.6, 20); g.lineTo(-3.6, 20); g.lineTo(-3.6, -6); g.lineTo(-9, -6); g.closePath(); g.fill();
+    },
+  };
+  for (const [name, draw] of Object.entries(defs)) {
+    try { map.addImage(name, await glyphImage(draw), { pixelRatio: 2 }); }
+    catch (e) { console.error('glyph', name, e.message); }
+  }
+}
+
+/* ---------------- live dispatch -------------------------------------- */
+const defLayers = new Map();   // def.id -> [maplibre layer ids]
+const refreshTimers = new Map();
+
+function trackLayers(def, ids) { defLayers.set(def.id, ids); }
+
+function viewBox() {
+  const c = map.getCenter();
+  return { west: c.lng - 2.5, east: c.lng + 2.5, south: c.lat - 2.5, north: c.lat + 2.5 };
+}
+
+async function addFeedPoints(def) {
+  const loader = def.feed === 'bhote' ? feeds.bhotePlaces
+    : def.feed === 'wind' ? feeds.windArrows
+    : feeds[def.feed];
+  const result = def.feed === 'installations' ? await feeds.installations(viewBox()) : await loader();
+  const fcObj = result.features || result;
+  const n = fcObj.features ? fcObj.features.length : 0;
+  // Overpass can be unconfigured upstream; the old app then falls back to the
+  // mapped military landuse in the OpenMapTiles vector source — draw exactly
+  // that class so the installations layer is never simply absent.
+  if (def.feed === 'installations' && !n) {
+    map.addLayer({ id: def.id + '-mil', type: 'fill', source: 'roads', 'source-layer': 'landuse',
+      filter: ['==', ['get', 'class'], 'military'],
+      paint: { 'fill-color': '#67e8f9', 'fill-opacity': 0.25, 'fill-outline-color': '#22d3ee' } });
+    map.addLayer({ id: def.id + '-mil-labels', type: 'symbol', source: 'roads', 'source-layer': 'landuse',
+      filter: ['==', ['get', 'class'], 'military'], minzoom: 8,
+      layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'], 'text-optional': true },
+      paint: { 'text-color': '#c8f4ff', 'text-halo-color': '#0b1420', 'text-halo-width': 1.2 } });
+    trackLayers(def, [def.id + '-mil', def.id + '-mil-labels']);
+    pickLayers.set(def.id + '-mil', def.id);
+    setCount(def, 'landuse tiles');
+    stats[def.id] = { features: 'military landuse tiles', enabled: true, note: result.note || 'tile fallback' };
+    say(def.name + ': mapped military landuse (Overpass unavailable)');
+    return;
+  }
+  stats[def.id] = { features: result.raw ?? n, enabled: true, shown: result.shown ?? n };
+  setCount(def, feedCountLabel(def, result));
+  if (!n) { stats[def.id].note = result.note || 'no rows'; setCount(def, result.note ? 'unavailable' : 0); return; }
+  const srcId = def.id;
+  const clusterThis = def.feed !== 'wind';
+  const feedRadius = (def.feed === 'cctv' || def.feed === 'radio') ? 30 : CLUSTER_RADIUS;
+  map.addSource(srcId, { type: 'geojson', data: fcObj,
+    cluster: clusterThis, clusterRadius: feedRadius, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
+  const ids = [];
+  const feedSize = def.feed === 'satellites' ? 0.4 : def.feed === 'wind' ? 0.3 : 0.5;
+  const feedExtra = (def.feed === 'wind')
+    ? { 'icon-rotate': ['get', 'rotate'], 'icon-rotation-alignment': 'map' }
+    : {};
+  if (clusterThis) ids.push(...addClusterChips(def.id, srcId));
+  map.addLayer({ id: def.id + '-icons', type: 'symbol', source: srcId,
+    ...(clusterThis ? { minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter } : {}),
+    layout: pointIconLayout(def.feed === 'wind' ? 'wind' : ['get', '_icon'],
+      ['interpolate', ['linear'], ['zoom'], 0.9, feedSize * 0.4, 6, feedSize * 0.8, 10, feedSize],
+      feedExtra) });
+  ids.push(def.id + '-icons');
+  if (def.feed !== 'wind') {
+    map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
+      ...(clusterThis ? { minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter } : { minzoom: 8 }),
+      layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
+        'text-offset': [0, 1], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
+      paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
+    ids.push(def.id + '-labels');
+  }
+  trackLayers(def, ids);
+  say(def.name + ': ' + n.toLocaleString() + ' live');
+}
+
+async function addAlprVector(def) {
+  const ids = [];
+  for (const country of ['us', 'ca']) {
+    try {
+      const tj = await (await fetch('https://tiles.dontgetflocked.com/cameras-' + country + '-hourly.json')).json();
+      const srcId = 'alpr-' + country;
+      map.addSource(srcId, { type: 'vector', tiles: tj.tiles, minzoom: tj.minzoom || 0, maxzoom: tj.maxzoom || 14 });
+      const vlayer = tj.vector_layers?.[0]?.id || 'cameras';
+      map.addLayer({ id: def.id + '-' + country, type: 'symbol', source: srcId, 'source-layer': vlayer,
+        layout: pointIconLayout('cctv', 0.38) });
+      ids.push(def.id + '-' + country);
+      pickLayers.set(def.id + '-' + country, def.id);
+    } catch (e) { console.error('alpr', country, e.message); }
+  }
+  trackLayers(def, ids);
+  stats[def.id] = { features: 'vector tiles', enabled: true };
+  setCount(def, ids.length ? 'vector tiles' : 'unavailable');
+}
+
+async function addCables(def) {
+  const key = def.id === 'submarine-cables' ? 'cables' : 'cable-landings';
+  const entry = manifest.data[key];
+  if (!entry) { stats[def.id] = { error: 'not in manifest' }; return; }
+  const data = await (await fetch(assetUrl(entry.file))).json();
+  const isLines = key === 'cables';
+  map.addSource(def.id, { type: 'geojson', data });
+  map.addLayer(isLines ? {
+    id: def.id, type: 'line', source: def.id,
+    paint: { 'line-color': def.color, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 6, 1.6], 'line-opacity': 0.75 },
+  } : {
+    id: def.id, type: 'circle', source: def.id,
+    paint: { 'circle-color': def.color, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1.6, 6, 3.4], 'circle-stroke-width': 0.8, 'circle-stroke-color': '#0b1420' },
+  });
+  trackLayers(def, [def.id]);
+  pickLayers.set(def.id, def.id);
+  stats[def.id] = { features: entry.features ?? (data.features ? data.features.length : 0), enabled: true };
+  setCount(def, stats[def.id].features);
+  say(def.name + ': ' + (entry.features ?? 0).toLocaleString());
+}
+
+/* ---------------- helpers for the added layers ----------------------- */
+function clusteredPoints(def, srcId, fcObj, { radius = CLUSTER_RADIUS, iconSize = 0.5, rotate = false, labels = true } = {}) {
+  map.addSource(srcId, { type: 'geojson', data: fcObj, cluster: true, clusterRadius: radius, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
+  const ids = addClusterChips(def.id, srcId);
+  const extra = rotate
+    ? { 'icon-rotate': ['coalesce', ['get', 'rotate'], 0], 'icon-rotation-alignment': 'map' }
+    : {};
+  const size = typeof iconSize === 'number'
+    ? ['interpolate', ['linear'], ['zoom'], 0.9, iconSize * 0.4, 6, iconSize * 0.8, 10, iconSize]
+    : iconSize;
+  map.addLayer({ id: def.id + '-icons', type: 'symbol', source: srcId,
+    minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+    layout: pointIconLayout(['coalesce', ['get', '_icon'], def.kind], size, extra) });
+  ids.push(def.id + '-icons');
+  if (labels) {
+    map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
+      minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+      layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
+        'text-offset': [0, 1], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
+      paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
+    ids.push(def.id + '-labels');
+  }
+  return ids;
+}
+/* Every count shown in the panel is the feature count the layer just drew,
+ * stamped with the time it arrived (row tooltip + the gold "Live now" block). */
+const countMeta = new Map();
+function setCount(def, value) {
+  const at = Date.now();
+  countMeta.set(def.id, { value, at });
+  const ct = document.getElementById('ct-' + def.id);
+  if (ct) {
+    ct.textContent = typeof value === 'number' ? value.toLocaleString() : String(value);
+    ct.title = `${def.name}\nupdated ${new Date(at).toLocaleTimeString()}${def.refreshSec ? ` · refreshes every ${def.refreshSec >= 60 ? Math.round(def.refreshSec / 60) + ' min' : def.refreshSec + ' s'}` : ''}`;
+  }
+  if (def.id === 'live-satellites') { const el = document.getElementById('cg-sat-count'); if (el) el.textContent = typeof value === 'number' ? value.toLocaleString() : String(value); }
+}
+function every(def, sec, fn) {
+  if (refreshTimers.has(def.id)) return;
+  refreshTimers.set(def.id, setInterval(() => { if (stats[def.id]?.enabled !== false && !document.hidden) fn().catch(() => { /* transient */ }); }, sec * 1000));
+}
+const isoDay = (lagDays) => new Date(Date.now() - lagDays * 86400000).toISOString().slice(0, 10);
+
+const GIBS_WINDOW = 30;
+const GIBS_A_OPACITY = 0.85;
+const gibsState = new Map();
+
+function gibsDayList(lagDays, windowDays = GIBS_WINDOW) {
+  const days = [];
+  for (let i = windowDays - 1; i >= 0; i--) days.push(isoDay(lagDays + i));
+  return days;
+}
+
+function gibsTiles(g, day) {
+  return ['a', 'b', 'c'].map((sub) =>
+    `https://gibs-${sub}.earthdata.nasa.gov/wmts/epsg3857/best/${g.layer}/default/${day}/GoogleMapsCompatible_Level${g.level}/{z}/{y}/{x}.${g.fmt}`);
+}
+
+function gibsDefaultB(aIndex) {
+  return Math.max(0, aIndex - 7);
+}
+
+
+/* Weather: the proxy serves EPSG:4326 frames, drawn here as image tiles of
+ * its own geographic tiling (/api/weather/tile, level 3 = 22.5 degree squares)
+ * instead of web-mercator tiles, which would land in the wrong place. The
+ * proxy only accepts 2:1 detail windows, so the old full-width strips were
+ * refused (HTTP 400) - square geographic tiles are what it serves. Tiles stop
+ * at 67.5 degrees: the map's globe cannot place images past ~85 degrees. */
+const weatherState = new Map();
+const WEATHER_Z = 3;
+function weatherStrips(bounds) {
+  const span = 180 / 2 ** WEATHER_Z;
+  const out = [];
+  for (let y = 0; y < 2 ** WEATHER_Z; y++) {
+    const north = 90 - y * span, south = north - span;
+    if (north > 67.5 + 1e-9 || south < -67.5 - 1e-9) continue;
+    if (south >= bounds.north || north <= bounds.south) continue;
+    for (let x = 0; x < 2 ** (WEATHER_Z + 1); x++) {
+      const west = -180 + x * span, east = west + span;
+      if (west >= bounds.east || east <= bounds.west) continue;
+      out.push({ west, east, south, north, z: WEATHER_Z, x, y });
+    }
+  }
+  return out;
+}
+function weatherImageUrl(product, time, b) {
+  return '/api/weather/tile?product=' + product + '&time=' + encodeURIComponent(time) +
+    '&z=' + b.z + '&x=' + b.x + '&y=' + b.y + '&size=256';
+}
+function setWeatherTime(def, time) {
+  const st = weatherState.get(def.id);
+  if (!st) return;
+  st.time = time;
+  st.strips.forEach((b, i) => {
+    map.getSource(`${def.id}-s${i}`)?.updateImage({ url: weatherImageUrl(st.product, time, b),
+      coordinates: [[b.west, b.north], [b.east, b.north], [b.east, b.south], [b.west, b.south]] });
+  });
+  setCount(def, String(time).slice(5, 16).replace('T', ' '));
+  const lab = document.getElementById('wt-' + def.id);
+  if (lab) lab.textContent = String(time).replace('T', ' ').slice(0, 16) + ' UTC';
+}
+async function addWeatherStrips(def) {
+  const product = def.feed === 'satellite-imagery' ? 'clouds' : def.feed;
+  const mj = await (await fetch('/api/weather/manifest?product=' + product)).json();
+  const times = Array.isArray(mj.times) ? mj.times : [];
+  const time = mj.latest || mj.time || times[times.length - 1];
+  if (!time || !mj.bounds) throw new Error(mj.reason || 'no frame in weather manifest');
+  const strips = weatherStrips(mj.bounds);
+  const ids = [];
+  strips.forEach((b, i) => {
+    const sid = `${def.id}-s${i}`;
+    map.addSource(sid, { type: 'image', url: weatherImageUrl(product, time, b),
+      coordinates: [[b.west, b.north], [b.east, b.north], [b.east, b.south], [b.west, b.south]] });
+    map.addLayer({ id: sid, type: 'raster', source: sid, paint: { 'raster-opacity': product === 'radar' ? 0.72 : 0.58, 'raster-fade-duration': 0 } });
+    ids.push(sid);
+  });
+  trackLayers(def, ids);
+  weatherState.set(def.id, { product, strips, times, time });
+  stats[def.id] = { features: String(time).slice(0, 16), enabled: true, note: mj.coverage || '' };
+  setCount(def, String(time).slice(5, 16).replace('T', ' '));
+  addTimeSlider(def, times, time);
+  every(def, def.refreshSec || 300, async () => {
+    const m2 = await (await fetch('/api/weather/manifest?product=' + product)).json();
+    const st = weatherState.get(def.id);
+    if (!st || !Array.isArray(m2.times)) return;
+    const wasLatest = st.time === st.times[st.times.length - 1];
+    st.times = m2.times;
+    updateTimeSlider(def, m2.times, wasLatest ? m2.times[m2.times.length - 1] : st.time);
+    if (wasLatest) setWeatherTime(def, m2.times[m2.times.length - 1]);
+  });
+}
+function addTimeSlider(def, times, time) {
+  const row = document.getElementById('row-' + def.id);
+  if (!row || !times.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'tslider';
+  wrap.id = 'ts-' + def.id;
+  const input = document.createElement('input');
+  input.type = 'range'; input.min = '0'; input.max = String(times.length - 1); input.step = '1';
+  input.value = String(Math.max(0, times.indexOf(time)));
+  const lab = document.createElement('span');
+  lab.id = 'wt-' + def.id;
+  lab.textContent = String(time).replace('T', ' ').slice(0, 16) + ' UTC';
+  input.addEventListener('input', () => {
+    const st = weatherState.get(def.id);
+    if (st) setWeatherTime(def, st.times[Number(input.value)]);
+  });
+  wrap.append(input, lab);
+  row.after(wrap);
+}
+function updateTimeSlider(def, times, time) {
+  const input = document.querySelector('#ts-' + def.id + ' input');
+  if (!input) return;
+  input.max = String(times.length - 1);
+  input.value = String(Math.max(0, times.indexOf(time)));
+}
+
+function setRasterTiles(sourceId, g, day) {
+  const src = map.getSource(sourceId);
+  if (src && typeof src.setTiles === 'function') {
+    src.setTiles(gibsTiles(g, day));
+    return;
+  }
+  const vis = map.getLayer(sourceId) ? map.getLayoutProperty(sourceId, 'visibility') : 'visible';
+  let opacity = GIBS_A_OPACITY;
+  try { if (map.getLayer(sourceId)) opacity = map.getPaintProperty(sourceId, 'raster-opacity'); } catch { /* keep default */ }
+  let beforeId;
+  const style = map.getStyle();
+  if (style && Array.isArray(style.layers)) {
+    const i = style.layers.findIndex((l) => l.id === sourceId);
+    if (i >= 0 && i < style.layers.length - 1) beforeId = style.layers[i + 1].id;
+  }
+  if (map.getLayer(sourceId)) map.removeLayer(sourceId);
+  if (map.getSource(sourceId)) map.removeSource(sourceId);
+  map.addSource(sourceId, { type: 'raster', tileSize: 256, maxzoom: g.level, tiles: gibsTiles(g, day), attribution: 'NASA GIBS' });
+  const layer = { id: sourceId, type: 'raster', source: sourceId, layout: { visibility: vis },
+    paint: { 'raster-opacity': opacity, 'raster-fade-duration': 250 } };
+  if (beforeId && map.getLayer(beforeId)) map.addLayer(layer, beforeId);
+  else map.addLayer(layer);
+}
+
+function ensureGibsB(def, st) {
+  const bid = def.id + '-b';
+  if (map.getSource(bid)) return;
+  map.addSource(bid, { type: 'raster', tileSize: 256, maxzoom: st.g.level, tiles: gibsTiles(st.g, st.days[st.b]), attribution: 'NASA GIBS' });
+  let beforeId;
+  const style = map.getStyle();
+  if (style && Array.isArray(style.layers)) {
+    const i = style.layers.findIndex((l) => l.id === def.id);
+    if (i >= 0 && i < style.layers.length - 1) beforeId = style.layers[i + 1].id;
+  }
+  const layer = { id: bid, type: 'raster', source: bid,
+    paint: { 'raster-opacity': 0, 'raster-fade-duration': 250 }, layout: { visibility: 'none' } };
+  if (beforeId && map.getLayer(beforeId)) map.addLayer(layer, beforeId);
+  else map.addLayer(layer);
+}
+
+function applyGibsMode(def) {
+  const st = gibsState.get(def.id);
+  if (!st || !map.getSource(def.id)) return;
+  const on = wanted.get(def.id) !== false;
+  const bid = def.id + '-b';
+  if (!on) {
+    if (map.getLayer(def.id)) map.setLayoutProperty(def.id, 'visibility', 'none');
+    if (map.getLayer(bid)) map.setLayoutProperty(bid, 'visibility', 'none');
+    updateGibsSwipe();
+    return;
+  }
+  if (st.mode === 'a') {
+    if (map.getLayer(def.id)) {
+      map.setLayoutProperty(def.id, 'visibility', 'visible');
+      map.setPaintProperty(def.id, 'raster-opacity', GIBS_A_OPACITY);
+    }
+    if (map.getLayer(bid)) map.setLayoutProperty(bid, 'visibility', 'none');
+  } else if (st.mode === 'b') {
+    ensureGibsB(def, st);
+    if (map.getLayer(def.id)) map.setLayoutProperty(def.id, 'visibility', 'none');
+    if (map.getLayer(bid)) {
+      map.setLayoutProperty(bid, 'visibility', 'visible');
+      map.setPaintProperty(bid, 'raster-opacity', GIBS_A_OPACITY);
+    }
+  } else {
+    ensureGibsB(def, st);
+    if (map.getLayer(def.id)) {
+      map.setLayoutProperty(def.id, 'visibility', 'visible');
+      map.setPaintProperty(def.id, 'raster-opacity', GIBS_A_OPACITY);
+    }
+    if (map.getLayer(bid)) {
+      map.setLayoutProperty(bid, 'visibility', 'visible');
+      map.setPaintProperty(bid, 'raster-opacity', GIBS_A_OPACITY * st.mix);
+    }
+  }
+  const dayA = st.days[st.a];
+  const dayB = st.days[st.b];
+  const label = st.mode === 'a' ? dayA : st.mode === 'b' ? dayB : (dayA + ' / ' + dayB);
+  setCount(def, label);
+  stats[def.id] = {
+    features: label, enabled: true,
+    note: (def.gibs === 'S30' || def.gibs === 'L30') ? 'tiles only where an overpass imaged that day' : '',
+  };
+  const la = document.getElementById('gb-a-' + def.id);
+  const lb = document.getElementById('gb-b-' + def.id);
+  if (la) la.textContent = dayA;
+  if (lb) lb.textContent = dayB;
+  updateGibsSwipe();
+}
+
+function setGibsMix(mix) {
+  const v = Math.max(0, Math.min(1, mix));
+  for (const [id, st] of gibsState) {
+    if (st.mode !== 'ab' || wanted.get(id) === false) continue;
+    st.mix = v;
+    const def = LAYERS.find((d) => d.id === id);
+    if (def) applyGibsMode(def);
+    const input = document.querySelector('#gb-' + id + ' .gcmp-mix input');
+    if (input) input.value = String(Math.round(v * 100));
+  }
+}
+
+function updateGibsSwipe() {
+  const bar = document.getElementById('gibs-swipe');
+  if (!bar) return;
+  let active = null;
+  for (const [id, st] of gibsState) {
+    if (st.mode === 'ab' && wanted.get(id) !== false) { active = st; break; }
+  }
+  if (!active) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  const handle = bar.querySelector('.bar');
+  if (handle) handle.style.left = (active.mix * 100) + '%';
+}
+
+let gibsSwipeBound = false;
+function bindGibsSwipe() {
+  if (gibsSwipeBound) return;
+  const bar = document.getElementById('gibs-swipe');
+  if (!bar) return;
+  gibsSwipeBound = true;
+  const handle = bar.querySelector('.bar');
+  const fromEvent = (e) => {
+    const r = bar.getBoundingClientRect();
+    const pt = (e.touches && e.touches[0]) || e;
+    setGibsMix((pt.clientX - r.left) / r.width);
+  };
+  let down = false;
+  const onDown = (e) => { down = true; fromEvent(e); e.preventDefault(); };
+  const onMove = (e) => { if (down) { fromEvent(e); e.preventDefault(); } };
+  const onUp = () => { down = false; };
+  if (handle) handle.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+function addGibsCompare(def, st) {
+  const row = document.getElementById('row-' + def.id);
+  if (!row || document.getElementById('gb-' + def.id)) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'gcmp';
+  wrap.id = 'gb-' + def.id;
+  const modes = document.createElement('div');
+  modes.className = 'gcmp-modes';
+  for (const [val, lab] of [['a', 'A'], ['b', 'B'], ['ab', 'A/B']]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.mode = val;
+    btn.textContent = lab;
+    if (st.mode === val) btn.classList.add('on');
+    btn.addEventListener('click', () => {
+      st.mode = val;
+      modes.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === val));
+      applyGibsMode(def);
+    });
+    modes.append(btn);
+  }
+  function dateRow(letter, key) {
+    const r = document.createElement('div');
+    r.className = 'gcmp-row';
+    const lab = document.createElement('label');
+    lab.textContent = letter;
+    const input = document.createElement('input');
+    input.type = 'range'; input.min = '0'; input.max = String(st.days.length - 1); input.step = '1';
+    input.value = String(st[key]);
+    const date = document.createElement('span');
+    date.id = 'gb-' + key + '-' + def.id;
+    date.textContent = st.days[st[key]];
+    input.addEventListener('input', () => {
+      st[key] = Number(input.value);
+      const srcId = key === 'a' ? def.id : def.id + '-b';
+      if (key === 'b') ensureGibsB(def, st);
+      setRasterTiles(srcId, st.g, st.days[st[key]]);
+      applyGibsMode(def);
+    });
+    r.append(lab, input, date);
+    return r;
+  }
+  const mixRow = document.createElement('div');
+  mixRow.className = 'gcmp-row gcmp-mix';
+  const mixLab = document.createElement('label');
+  mixLab.textContent = 'mix';
+  const mix = document.createElement('input');
+  mix.type = 'range'; mix.min = '0'; mix.max = '100'; mix.step = '1';
+  mix.value = String(Math.round(st.mix * 100));
+  mix.title = 'A/B mix — left is date A, right is date B';
+  const mixVal = document.createElement('span');
+  mixVal.textContent = 'A\u2194B';
+  mix.addEventListener('input', () => {
+    st.mix = Number(mix.value) / 100;
+    if (st.mode !== 'ab') {
+      st.mode = 'ab';
+      modes.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === 'ab'));
+    }
+    applyGibsMode(def);
+  });
+  mixRow.append(mixLab, mix, mixVal);
+  wrap.append(modes, dateRow('A', 'a'), dateRow('B', 'b'), mixRow);
+  row.after(wrap);
+  bindGibsSwipe();
+}
+
+async function addGibs(def) {
+  const g = GIBS[def.gibs] || GIBS.MODIS;
+  const days = gibsDayList(g.lagDays);
+  const a = days.length - 1;
+  const b = gibsDefaultB(a);
+  const st = { g, days, a, b, mode: 'a', mix: 0.5 };
+  gibsState.set(def.id, st);
+  map.addSource(def.id, { type: 'raster', tileSize: 256, maxzoom: g.level,
+    tiles: gibsTiles(g, days[a]), attribution: 'NASA GIBS' });
+  map.addLayer({ id: def.id, type: 'raster', source: def.id,
+    paint: { 'raster-opacity': GIBS_A_OPACITY, 'raster-fade-duration': 250 } });
+  trackLayers(def, [def.id]);
+  stats[def.id] = {
+    features: days[a], enabled: true,
+    note: (def.gibs === 'S30' || def.gibs === 'L30') ? 'tiles only where an overpass imaged that day' : '',
+  };
+  setCount(def, days[a]);
+  addGibsCompare(def, st);
+}
+
+async function addTraffic(def) {
+  /* The Cesium traffic layer falls back to OpenFreeMap road classes when no
+   * TomTom key is configured; this is that fallback - road class only, NOT
+   * live congestion. */
+  let hasKey = false;
+  try { hasKey = !!(await (await fetch('/api/tomtom/status')).json()).hasKey; } catch { /* status down */ }
+  const ids = [];
+  map.addLayer({ id: def.id + '-roads', type: 'line', source: 'roads', 'source-layer': 'transportation',
+    filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+    paint: { 'line-color': ['match', ['get', 'class'], 'motorway', '#ff5d73', 'trunk', '#ff8a5b', 'primary', '#ffc15b', 'secondary', '#ffe08a', '#d9f99d'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 10, 2.2, 15, 5], 'line-opacity': 0.85 } });
+  ids.push(def.id + '-roads');
+  pickLayers.set(def.id + '-roads', def.id);
+  trackLayers(def, ids);
+  stats[def.id] = { features: hasKey ? 'road classes (TomTom key present)' : 'road classes - no live flow', enabled: true };
+  setCount(def, hasKey ? 'classes' : 'no flow');
+}
+
+
+
+const emptyFc = { type: 'FeatureCollection', features: [] };
+let nextPassPoint = null;
+let nextPassSeq = 0;
+
+function formatPassRow(p, nowMs) {
+  const kind = (p.kind || '').toLowerCase();
+  const col = kind === 'sar' ? '#f5c16c' : kind === 'wide' ? '#7dd3fc' : '#86efac';
+  const eta = (() => {
+    const s = Math.max(0, Math.round((p.t - nowMs) / 1000));
+    if (s < 60) return 'in <1 min';
+    const m = Math.round(s / 60);
+    if (m < 60) return `in ${m} min`;
+    return `in ${Math.floor(m / 60)}h ${m % 60}m`;
+  })();
+  const when = new Date(p.t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  return `<li><span style="color:${col}">${p.name}</span> · ${eta} · ${when} · ${Math.round(p.distKm)} km off nadir</li>`;
+}
+
+function renderNextPassBox() {
+  const box = document.getElementById('np-live-disaster-eo');
+  if (!box) return;
+  const pt = box.querySelector('.npass-pt');
+  const list = box.querySelector('.npass-list');
+  const note = box.querySelector('.npass-note');
+  if (!nextPassPoint) {
+    if (pt) pt.textContent = 'Click the globe to set a point.';
+    if (list) list.innerHTML = '';
+    if (note) note.textContent = 'Next 24 h · computed on this device · approximate swaths.';
+    return;
+  }
+  const { lat, lon, status, passes, error } = nextPassPoint;
+  const coord = `${Math.abs(lat).toFixed(3)}\u00b0${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(3)}\u00b0${lon >= 0 ? 'E' : 'W'}`;
+  if (pt) pt.textContent = status === 'computing' ? `${coord} · computing\u2026` : coord;
+  if (error && list) { list.innerHTML = ''; if (note) note.textContent = error; return; }
+  if (status === 'computing') { if (list) list.innerHTML = ''; return; }
+  const nowMs = Date.now();
+  if (list) list.innerHTML = (passes || []).map((p) => formatPassRow(p, nowMs)).join('') || '<li>No pass over this point in the next 24 h (approx.).</li>';
+  if (note) note.textContent = 'Next 24 h · computed on this device from CelesTrak elements · approximate swaths.';
+}
+
+function ensureNextPassPin() {
+  const id = 'live-disaster-eo';
+  if (map.getSource(id + '-pin')) return;
+  map.addSource(id + '-pin', { type: 'geojson', data: emptyFc });
+  map.addLayer({ id: id + '-pin-halo', type: 'circle', source: id + '-pin',
+    paint: { 'circle-radius': 11, 'circle-color': '#ffd166', 'circle-opacity': 0.22,
+      'circle-stroke-color': '#ffd166', 'circle-stroke-width': 1.4 } });
+  map.addLayer({ id: id + '-pin-dot', type: 'circle', source: id + '-pin',
+    paint: { 'circle-radius': 4, 'circle-color': '#ffd166',
+      'circle-stroke-color': '#1a1206', 'circle-stroke-width': 1 } });
+  const ids = defLayers.get(id) || [];
+  if (!ids.includes(id + '-pin-halo')) trackLayers({ id }, [...ids, id + '-pin-halo', id + '-pin-dot']);
+}
+
+function setNextPassPinData(lat, lon) {
+  const src = map.getSource('live-disaster-eo-pin');
+  if (!src) return;
+  src.setData(lat == null ? emptyFc : {
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] },
+      properties: { name: 'Next-pass point' } }],
+  });
+}
+
+async function setNextPassPoint(lat, lon) {
+  nextPassPoint = { lat, lon, status: 'computing', passes: [] };
+  const seq = ++nextPassSeq;
+  ensureNextPassPin();
+  setNextPassPinData(lat, lon);
+  renderNextPassBox();
+  if (!feeds.disasterEoList || !feeds.disasterEoList()) {
+    nextPassPoint.status = 'error';
+    nextPassPoint.error = 'Waiting for disaster-EO elements.';
+    if (seq === nextPassSeq) renderNextPassBox();
+    return;
+  }
+  try {
+    const r = await feeds.disasterEoNextPasses(lat, lon, new Date());
+    if (seq !== nextPassSeq) return;
+    if (!r.ready) {
+      nextPassPoint.status = 'error';
+      nextPassPoint.error = 'Waiting for disaster-EO elements.';
+    } else {
+      nextPassPoint.status = 'ready';
+      nextPassPoint.passes = r.passes || [];
+    }
+  } catch (err) {
+    if (seq !== nextPassSeq) return;
+    nextPassPoint.status = 'error';
+    nextPassPoint.error = 'Next-pass calculation failed.';
+  }
+  renderNextPassBox();
+}
+
+function clearNextPassPoint() {
+  nextPassSeq++;
+  nextPassPoint = null;
+  setNextPassPinData(null, null);
+  renderNextPassBox();
+}
+
+async function addDisasterEo(def) {
+  const r = await feeds.disasterEo();
+  map.addSource(def.id + '-fp', { type: 'geojson', data: r.footprints });
+  map.addSource(def.id, { type: 'geojson', data: r.points });
+  map.addLayer({ id: def.id + '-fill', type: 'fill', source: def.id + '-fp',
+    paint: { 'fill-color': ['get', '_color'], 'fill-opacity': ['coalesce', ['get', '_fill'], 0.14] } });
+  map.addLayer({ id: def.id + '-outline', type: 'line', source: def.id + '-fp',
+    paint: { 'line-color': ['get', '_color'], 'line-width': 1.2, 'line-opacity': 0.85 } });
+  map.addLayer({ id: def.id + '-dots', type: 'circle', source: def.id,
+    paint: { 'circle-color': ['get', '_color'], 'circle-radius': 3.5,
+      'circle-stroke-color': 'rgba(255,255,255,0.45)', 'circle-stroke-width': 1 } });
+  map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id,
+    layout: pointIconLayout('satellite', ['interpolate', ['linear'], ['zoom'], 0.9, 0.16, 4, 0.22, 8, 0.34]) });
+  map.addLayer({ id: def.id + '-labels', type: 'symbol', source: def.id,
+    layout: {
+      'text-field': ['get', 'name'], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
+      'text-offset': [0, 1.05], 'text-anchor': 'top',
+      'text-allow-overlap': true, 'text-ignore-placement': true, 'text-optional': true,
+    },
+    paint: { 'text-color': '#e2e8f0', 'text-halo-color': '#0b1420', 'text-halo-width': 1.2 } });
+  pickLayers.set(def.id + '-fill', def.id);
+  pickLayers.set(def.id + '-icons', def.id);
+  pickLayers.set(def.id + '-dots', def.id);
+  trackLayers(def, [def.id + '-fill', def.id + '-outline', def.id + '-dots', def.id + '-icons', def.id + '-labels']);
+  stats[def.id] = { features: r.raw, enabled: true, curated: r.curated,
+    note: r.raw ? 'approximate nadir/wide-mode swaths' : 'no elements — CelesTrak resource/weather/sar unavailable' };
+  setCount(def, r.raw);
+  const row = document.getElementById('row-' + def.id);
+  if (row && !document.getElementById('lg-' + def.id)) {
+    const lg = document.createElement('div');
+    lg.className = 'gcmp';
+    lg.id = 'lg-' + def.id;
+    lg.innerHTML = '<span style="color:#f5c16c">■</span> SAR  <span style="color:#86efac">■</span> Optical  <span style="color:#7dd3fc">■</span> Wide radiometer · footprints approx.';
+    const np = document.createElement('div');
+    np.className = 'npass';
+    np.id = 'np-' + def.id;
+    np.innerHTML = '<div class="npass-pt">Click the globe to set a point.</div><ol class="npass-list"></ol><div class="npass-note">Next 24 h · computed on this device · approximate swaths.</div><button type="button" class="npass-clear">Clear point</button>';
+    np.querySelector('.npass-clear').addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); clearNextPassPoint(); });
+    lg.append(np);
+    row.after(lg);
+  }
+  ensureNextPassPin();
+  if (nextPassPoint) setNextPassPoint(nextPassPoint.lat, nextPassPoint.lon);
+  else renderNextPassBox();
+  refreshTimers.set(def.id + ':tick', setInterval(() => {
+    if (stats[def.id]?.enabled === false || liveTicksPaused()) return;
+    const next = feeds.disasterEoTick();
+    if (!next) return;
+    map.getSource(def.id)?.setData(next.points);
+    map.getSource(def.id + '-fp')?.setData(next.footprints);
+  }, 4000));
+  every(def, def.refreshSec || 7200, async () => {
+    feeds.disasterEoRefresh();
+    const n = await feeds.disasterEo();
+    map.getSource(def.id)?.setData(n.points);
+    map.getSource(def.id + '-fp')?.setData(n.footprints);
+    stats[def.id].features = n.raw;
+    setCount(def, n.raw);
+    if (nextPassPoint) setNextPassPoint(nextPassPoint.lat, nextPassPoint.lon);
+  });
+}
+
+async function addSatellites(def, dense) {
+  const r = dense ? await feeds.satellitesDense() : await feeds.satellitesCore();
+  map.addSource(def.id, { type: 'geojson', data: r.features });
+  if (dense) {
+    map.addLayer({ id: def.id + '-dots', type: 'circle', source: def.id,
+      paint: { 'circle-color': '#54697f', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 0.8, 6, 2], 'circle-opacity': 0.8 } });
+    trackLayers(def, [def.id + '-dots']);
+    pickLayers.set(def.id + '-dots', def.id);
+  } else {
+    // Class-coloured points with Cesium's POINT_STYLES sizes (ISS 14 px red,
+    // stations 9 px, others 7 px); the approved satellite icon from zoom 4.
+    map.addLayer({ id: def.id + '-dots', type: 'circle', source: def.id,
+      paint: { 'circle-color': ['get', '_color'], 'circle-radius': ['/', ['coalesce', ['get', '_size'], 7], 2],
+        'circle-stroke-color': 'rgba(255,255,255,0.3)', 'circle-stroke-width': ['case', ['==', ['get', '_iss'], 1], 2, 0] } });
+    map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id,
+      layout: pointIconLayout('satellite', ['interpolate', ['linear'], ['zoom'], 0.9, 0.16, 4, 0.2, 8, 0.32]) });
+    map.addLayer({ id: def.id + '-iss', type: 'symbol', source: def.id, filter: ['==', ['get', '_iss'], 1],
+      layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-allow-overlap': true },
+      paint: { 'text-color': '#ffb4b4', 'text-halo-color': '#0b1420', 'text-halo-width': 1.4 } });
+    pickLayers.set(def.id + '-dots', def.id);
+    map.addLayer({ id: def.id + '-labels', type: 'symbol', source: def.id, minzoom: 5,
+      filter: ['in', ['get', 'group'], ['literal', ['stations', 'gps-ops', 'galileo', 'glonass']]],
+      layout: { 'text-field': ['get', 'name'], 'text-size': 9.5, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
+      paint: { 'text-color': '#e2e8f0', 'text-halo-color': '#0b1420', 'text-halo-width': 1.2 } });
+    trackLayers(def, [def.id + '-dots', def.id + '-icons', def.id + '-iss', def.id + '-labels']);
+  }
+  stats[def.id] = { features: r.raw, enabled: true, perGroup: r.perGroup || null };
+  setCount(def, r.raw);
+  // Move the dots: re-propagate the cached elements (no network).
+  const tickSec = dense ? 15 : 3;
+  refreshTimers.set(def.id + ':tick', setInterval(() => {
+    if (stats[def.id]?.enabled === false || liveTicksPaused()) return;
+    const next = dense ? feeds.satellitesDenseTick() : feeds.satellitesCoreTick();
+    if (next) map.getSource(def.id)?.setData(next);
+  }, tickSec * 1000));
+}
+
+async function addLines(def, fcObj, color, width = 1.6, dash = null) {
+  map.addSource(def.id, { type: 'geojson', data: fcObj });
+  const paint = { 'line-color': color, 'line-width': width, 'line-opacity': 0.85 };
+  if (dash) paint['line-dasharray'] = dash;
+  map.addLayer({ id: def.id + '-lines', type: 'line', source: def.id, paint });
+  pickLayers.set(def.id + '-lines', def.id);
+  return [def.id + '-lines'];
+}
+
+/* Gurdwaras from OpenStreetMap (amenity=place_of_worship + religion=sikh)
+ * through the app's own bounded, cached /api/overpass proxy, for the area in
+ * view. Langar is served at gurdwaras widely; times/24-7 status come only
+ * from the OSM tags and are otherwise 'Not reported'. Plain gold dots - no
+ * symbol is drawn or altered. */
+const gurdwaraCache = new Map();
+let gurdwaraSource = 'app Overpass proxy';
+let overpassConfigured = null;
+async function addGurdwaras(def) {
+  const EMPTY = { type: 'FeatureCollection', features: [] };
+  map.addSource(def.id, { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: def.id + '-dots', type: 'circle', source: def.id,
+    paint: { 'circle-color': '#ffb703', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 14, 7], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff6d8' } });
+  map.addLayer({ id: def.id + '-labels', type: 'symbol', source: def.id, minzoom: 10,
+    layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
+    paint: { 'text-color': '#ffe8b0', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
+  pickLayers.set(def.id + '-dots', def.id);
+  trackLayers(def, [def.id + '-dots', def.id + '-labels']);
+  stats[def.id] = { features: 0, enabled: true };
+  const refresh = async () => {
+    if (stats[def.id]?.enabled === false) return;
+    if (map.getZoom() < 7) { setCount(def, 'zoom in (7+)'); return; }
+    const c = map.getCenter(); const bd = map.getBounds();
+    const half = 5; // the proxy refuses boxes over 12 degrees
+    const s0 = Math.max(bd.getSouth(), c.lat - half), n0 = Math.min(bd.getNorth(), c.lat + half);
+    const w0 = Math.max(bd.getWest(), c.lng - half), e0 = Math.min(bd.getEast(), c.lng + half);
+    // rounded to 0.5 degree so small pans reuse the same answer
+    const box = [Math.floor(s0 * 2) / 2, Math.floor(w0 * 2) / 2, Math.ceil(n0 * 2) / 2, Math.ceil(e0 * 2) / 2].map((v) => v.toFixed(1)).join(',');
+    const q = `[out:json][timeout:25];nwr["amenity"="place_of_worship"]["religion"="sikh"](${box});out center 500;`;
+    let j = gurdwaraCache.get(box);
+    if (!j) {
+      const body = new URLSearchParams({ data: q });
+      const hdr = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      if (overpassConfigured === null) {
+        try { overpassConfigured = !!(await (await fetch('/api/overpass/status')).json()).configured; } catch { overpassConfigured = false; }
+      }
+      /* When this server has no Overpass upstream configured (OVERPASS_UPSTREAMS)
+       * ask the public Overpass API directly - one bounded query per view. */
+      gurdwaraSource = overpassConfigured ? 'app Overpass proxy' : 'overpass-api.de (public)';
+      const r = overpassConfigured
+        ? await fetch('/api/overpass', { method: 'POST', headers: hdr, body })
+        : await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: hdr, body });
+      if (!r.ok) throw new Error('Overpass ' + r.status);
+      j = await r.json();
+      gurdwaraCache.set(box, j);
+      if (gurdwaraCache.size > 40) gurdwaraCache.delete(gurdwaraCache.keys().next().value);
+    }
+    const features = [];
+    for (const el of j.elements || []) {
+      const lon = el.lon ?? el.center?.lon, lat = el.lat ?? el.center?.lat;
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      const t = el.tags || {};
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: {
+        name: t['name:en'] || t.name || 'Gurdwara (name not reported)',
+        name_local: t.name || 'Not reported',
+        langar: t.langar || t['langar:hours'] || 'Not reported',
+        opening_hours: t.opening_hours || 'Not reported',
+        website: t.website || t['contact:website'] || 'Not reported',
+        source: `OpenStreetMap contributors via ${gurdwaraSource}`, osm: `${el.type}/${el.id}`,
+      } });
+    }
+    map.getSource(def.id)?.setData({ type: 'FeatureCollection', features });
+    stats[def.id] = { ...stats[def.id], features: features.length };
+    setCount(def, features.length ? features.length : '0 in view');
+  };
+  await refresh();
+  let t = 0;
+  map.on('moveend', () => { clearTimeout(t); t = setTimeout(() => refresh().catch((e) => setCount(def, errorLabel(def, e))), 1500); });
+  loaded.set(def.id, true);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sri Harmandir Sahib - gold landmark + simplified 3D form            */
+/* ------------------------------------------------------------------ */
+/* Footprints are the real OpenStreetMap outlines (ODbL, © OpenStreetMap
+ * contributors): sanctum way/705233057, the island walk way/705233963,
+ * the causeway (pier) way/1314884411 towards Darshani Deori, and the
+ * sarovar "Amritsaras" relation/1460839. The upper tiers and domes are a
+ * simplified, respectful representation; heights are drawn tall on purpose
+ * so the landmark reads above everything around it - they are not survey
+ * heights. Over the photoreal Google tiles the water and causeway become
+ * thin gold outlines so the real complex is not covered. */
+const HARMANDIR = { lon: 74.8765281, lat: 31.6199787 }; // OSM way/705233057 centroid
+const HM_SANCTUM = [[74.87662, 31.619899], [74.876552, 31.619887], [74.876411, 31.619966], [74.876452, 31.62002], [74.876492, 31.620071], [74.876634, 31.619991], [74.876644, 31.61993], [74.87662, 31.619899]];
+const HM_ISLAND = [[74.876357, 31.619954], [74.876545, 31.619851], [74.87664, 31.619864], [74.876683, 31.61992], [74.876662, 31.620004], [74.876482, 31.620101], [74.876445, 31.620058], [74.876404, 31.62001], [74.876357, 31.619954]];
+const HM_CAUSEWAY = [[74.875945, 31.620352], [74.875903, 31.620302], [74.876404, 31.62001], [74.876445, 31.620058], [74.875945, 31.620352]];
+const HM_SAROVAR = [[74.877191, 31.619606], [74.876736, 31.61906], [74.876695, 31.619086], [74.876715, 31.619112], [74.876469, 31.619246], [74.876445, 31.619214], [74.875383, 31.61978], [74.875782, 31.620271], [74.875847, 31.620235], [74.875903, 31.620302], [74.875945, 31.620352], [74.87601, 31.620429], [74.875945, 31.620475], [74.8763, 31.620898], [74.877364, 31.620338], [74.877341, 31.620305], [74.877579, 31.620185], [74.877612, 31.620232], [74.877679, 31.620193], [74.877381, 31.619827], [74.877324, 31.619861], [74.877183, 31.619693], [74.877137, 31.61964], [74.877191, 31.619606]];
+const HM_CARD = {
+  name: 'Sri Harmandir Sahib (Golden Temple), Amritsar',
+  langar: 'Langar - the free community kitchen - is served here 24/7.',
+  location: '31.61998 N, 74.87653 E (OpenStreetMap way/705233057)',
+  model: 'Simplified 3D form on the real OpenStreetMap footprints; tiers and domes are representational, not survey heights.',
+  more: '/info.html',
+  source: '© OpenStreetMap contributors (ODbL)',
+};
+function loadHarmandirMedallion() {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const size = 128, pad = 8, r = size / 2 - pad;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, pad, pad, r * 2, r * 2);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#ffe6b0';
+      ctx.shadowColor = 'rgba(255,190,90,0.95)';
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      const data = ctx.getImageData(0, 0, size, size);
+      resolve({ width: size, height: size, data: data.data });
+    };
+    img.onerror = () => resolve(null);
+    img.src = '/golden-temple-medallion.jpg';
+  });
+}
+function hmScaleRing(ring, k, c = HARMANDIR) {
+  return ring.map(([x, y]) => [c.lon + (x - c.lon) * k, c.lat + (y - c.lat) * k]);
+}
+function hmCircle(c, rM, n = 20) {
+  const dLat = rM / 111320, dLon = rM / (111320 * Math.cos(c.lat * Math.PI / 180));
+  const out = [];
+  for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI; out.push([c.lon + Math.cos(a) * dLon, c.lat + Math.sin(a) * dLat]); }
+  return out;
+}
+function hmFeatures() {
+  const poly = (ring, props) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: Array.isArray(ring[0][0]) ? ring : [ring] }, properties: { ...HM_CARD, ...props } });
+  const f = [];
+  f.push(poly([HM_SAROVAR, HM_ISLAND.slice().reverse()], { part: 'sarovar' }));
+  f.push(poly(HM_CAUSEWAY, { part: 'causeway', base: 0, top: 2.5, color: '#f4ecd8' }));
+  f.push(poly(HM_ISLAND, { part: 'island', base: 0, top: 2.5, color: '#f4ecd8' }));
+  // Sanctum: gold lower storey on the true footprint, a smaller upper storey,
+  // the central dome in narrowing rings with a finial, four corner kiosks.
+  f.push(poly(HM_SANCTUM, { part: 'sanctum', base: 2.5, top: 20, color: '#f2b51d' }));
+  f.push(poly(hmScaleRing(HM_SANCTUM, 0.72), { part: 'upper', base: 20, top: 30, color: '#f7c33a' }));
+  const domeR = [[5.2, 30, 34], [4.6, 34, 37], [3.6, 37, 39.5], [2.4, 39.5, 41.5], [1.2, 41.5, 43], [0.45, 43, 49]];
+  for (const [r, b, t] of domeR) f.push(poly(hmCircle(HARMANDIR, r), { part: 'dome', base: b, top: t, color: '#ffd04d' }));
+  const up = hmScaleRing(HM_SANCTUM, 0.62);
+  for (const i of [0, 2, 4, 5]) {
+    const c = { lon: up[i][0], lat: up[i][1] };
+    f.push(poly(hmCircle(c, 1.3, 12), { part: 'kiosk', base: 30, top: 34, color: '#ffd04d' }));
+    f.push(poly(hmCircle(c, 0.6, 10), { part: 'kiosk', base: 34, top: 36.5, color: '#ffd04d' }));
+  }
+  return { type: 'FeatureCollection', features: f };
+}
+let hmOverPhotoreal = false;
+/* Called when the photoreal tiles take over (true) or step aside (false). */
+function harmandirPhotoreal(on) {
+  hmOverPhotoreal = !!on;
+  if (!map.getLayer('harmandir-3d-water')) return;
+  try {
+    map.setPaintProperty('harmandir-3d-water', 'fill-opacity', on ? 0 : 0.55);
+    map.setPaintProperty('harmandir-3d-walk', 'fill-extrusion-opacity', on ? 0 : 0.95);
+    map.setPaintProperty('harmandir-3d-gold', 'fill-extrusion-opacity', on ? 0.82 : 0.96);
+    map.setPaintProperty('harmandir-3d-outline', 'line-opacity', on ? 0.9 : 0.6);
+  } catch { /* style not ready */ }
+}
+window.__harmandir = () => ({ layers: ['harmandir-3d-glow', 'harmandir-3d-dot', 'harmandir-3d-gold'].map((id) => !!map.getLayer(id)), overPhotoreal: hmOverPhotoreal, at: HARMANDIR });
+async function addHarmandir(def) {
+  const id = def.id;
+  map.addSource(id, { type: 'geojson', data: hmFeatures() });
+  map.addSource(id + '-pt', { type: 'geojson', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [HARMANDIR.lon, HARMANDIR.lat] }, properties: { ...HM_CARD } }] } });
+  const Z3D = 14.6; // 3D form fades in from here; the marker hands over by z16.5
+  map.addLayer({ id: id + '-water', type: 'fill', source: id, filter: ['==', ['get', 'part'], 'sarovar'], minzoom: Z3D,
+    paint: { 'fill-color': '#3a7fa8', 'fill-opacity': 0.55 } });
+  map.addLayer({ id: id + '-outline', type: 'line', source: id, filter: ['in', ['get', 'part'], ['literal', ['sarovar', 'causeway', 'island']]], minzoom: Z3D,
+    paint: { 'line-color': '#ffd166', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 1.2, 19, 3], 'line-opacity': 0.6, 'line-blur': 0.6 } });
+  map.addLayer({ id: id + '-walk', type: 'fill-extrusion', source: id, filter: ['in', ['get', 'part'], ['literal', ['causeway', 'island']]], minzoom: Z3D,
+    paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.95 } });
+  map.addLayer({ id: id + '-gold', type: 'fill-extrusion', source: id, filter: ['in', ['get', 'part'], ['literal', ['sanctum', 'upper', 'dome', 'kiosk']]], minzoom: Z3D,
+    paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'],
+      'fill-extrusion-opacity': 0.96, 'fill-extrusion-vertical-gradient': true } });
+  // Landmark marker: the temple photo in a round frame with Gurus Glow Grace,
+  // sitting on the real coordinates. It hands over to the 3D form by z16.5.
+  const fade = (a) => ['interpolate', ['linear'], ['zoom'], 15, a, 16.5, 0];
+  if (!map.hasImage('harmandir-photo')) {
+    const photo = await loadHarmandirMedallion();
+    if (photo && !map.hasImage('harmandir-photo')) map.addImage('harmandir-photo', photo, { pixelRatio: 2 });
+  }
+  map.addLayer({ id: id + '-glow', type: 'circle', source: id + '-pt', maxzoom: 16.5,
+    paint: { 'circle-color': '#ffc83d', 'circle-blur': 1, 'circle-opacity': fade(0.55),
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.9, 22, 5, 34, 10, 48, 14, 62] } });
+  if (map.hasImage('harmandir-photo')) {
+    map.addLayer({ id: id + '-dot', type: 'symbol', source: id + '-pt', maxzoom: 16.5,
+      layout: { 'icon-image': 'harmandir-photo', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 0.9, 0.42, 6, 0.62, 12, 0.9, 15, 1.05] },
+      paint: { 'icon-opacity': fade(1) } });
+  } else {
+    map.addLayer({ id: id + '-dot', type: 'circle', source: id + '-pt', maxzoom: 16.5,
+      paint: { 'circle-color': '#ffd84d', 'circle-opacity': fade(1), 'circle-stroke-color': '#fff4c2', 'circle-stroke-width': 2,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.9, 7, 5, 9, 10, 12, 14, 14] } });
+  }
+  map.addLayer({ id: id + '-label', type: 'symbol', source: id + '-pt', minzoom: 3,
+    layout: { 'text-field': 'Sri Harmandir Sahib', 'text-size': ['interpolate', ['linear'], ['zoom'], 3, 12, 12, 15, 17, 17], 'text-offset': [0, 1.9],
+      'text-anchor': 'top', 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-font': ['Noto Sans Regular'] },
+    paint: { 'text-color': '#ffe08a', 'text-halo-color': '#3a2600', 'text-halo-width': 1.6 } });
+  const ids = ['-water', '-outline', '-walk', '-gold', '-glow', '-dot', '-label'].map((x) => id + x);
+  trackLayers(def, ids);
+  for (const x of ['-gold', '-dot', '-glow']) pickLayers.set(id + x, id);
+  harmandirPhotoreal(imageryHidden);
+  stats[id] = { ...stats[id], features: 1 };
+  setCount(def, '1 landmark');
+  loaded.set(id, true);
+}
+
+/* ------------------------------------------------------------------ */
+/* Ported from the Cesium app (2026-11-18): navigation quality (GPS    */
+/* jamming context from ADS-B), GDACS alerts, local ADS-B receivers.   */
+/* ------------------------------------------------------------------ */
+const NAVQ_COLORS = { 'integrity-loss-reported': '#dc2626', 'low-accuracy-reported': '#ff7a00', 'insufficient-samples': '#64748b' };
+const NAVQ_OTHER = '#22c55e';
+/* Every health layer that carries facility points (Nepal HDX/OSM, global
+ * Overture health POIs, the facility hazard-exposure points). */
+const FACILITY_SOURCES = () => LAYERS.filter((d) => d.kind === 'facility' || d.kind === 'hazard').map((d) => d.id);
+function pointInRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-12) + xi) inside = !inside;
+  }
+  return inside;
+}
+function pointInGeom(x, y, g) {
+  const polys = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+  for (const poly of polys) {
+    if (!poly?.[0] || !pointInRing(x, y, poly[0])) continue;
+    if (poly.slice(1).some((hole) => pointInRing(x, y, hole))) continue;
+    return true;
+  }
+  return false;
+}
+function geomBbox(g) {
+  let w = 180, s = 90, e = -180, n = -90;
+  const polys = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+  for (const poly of polys) for (const [x, y] of poly[0] || []) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
+  return [w, s, e, n];
+}
+async function sourceFeatures(id) {
+  const src = map.getSource(id);
+  if (!src) return [];
+  try { const d = typeof src.getData === 'function' ? await src.getData() : src._data; return Array.isArray(d?.features) ? d.features : []; } catch { return []; }
+}
+function addLegendRow(def, html) {
+  const row = document.getElementById('row-' + def.id);
+  if (!row || document.getElementById('lg-' + def.id)) return;
+  const lg = document.createElement('div');
+  lg.className = 'cg-legend';
+  lg.id = 'lg-' + def.id;
+  lg.style.cssText = 'margin:2px 0 6px 26px;font-size:11px';
+  lg.innerHTML = html;
+  row.after(lg);
+  const ts = document.getElementById('ts-' + def.id); if (ts) ts.style.display = '';
+}
+async function addNavQuality(def) {
+  const id = def.id;
+  map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addSource(id + '-fac', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const color = ['match', ['get', 'state'], ...Object.entries(NAVQ_COLORS).flat(), NAVQ_OTHER];
+  map.addLayer({ id: id + '-fill', type: 'fill', source: id, paint: { 'fill-color': color, 'fill-opacity': ['match', ['get', 'state'], 'integrity-loss-reported', 0.42, 'low-accuracy-reported', 0.32, 'insufficient-samples', 0.03, 0.05] } });
+  map.addLayer({ id: id + '-outline', type: 'line', source: id, paint: { 'line-color': color, 'line-width': 1, 'line-opacity': ['match', ['get', 'state'], 'integrity-loss-reported', 0.7, 'low-accuracy-reported', 0.6, 0.12] } });
+  map.addLayer({ id: id + '-fac', type: 'circle', source: id + '-fac',
+    paint: { 'circle-color': 'rgba(255,122,0,0.15)', 'circle-stroke-color': '#ff7a00', 'circle-stroke-width': 2, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 5, 10, 10, 15, 14] } });
+  trackLayers(def, [id + '-fill', id + '-outline', id + '-fac']);
+  pickLayers.set(id + '-fill', id);
+  pickLayers.set(id + '-fac', id);
+  addLegendRow(def, `<div><i style="background:${NAVQ_COLORS['integrity-loss-reported']}"></i>GNSS integrity lost (ADS-B NIC 0 &amp; NACp 0, ≥2 aircraft, ≥10%) - jamming-like, cause Not reported</div>
+    <div><i style="background:${NAVQ_COLORS['low-accuracy-reported']}"></i>Low position accuracy reported (NACp ≤ 5)</div>
+    <div><i style="background:${NAVQ_OTHER}"></i>Accuracy reported, not low</div>
+    <div><i style="background:${NAVQ_COLORS['insufficient-samples']}"></i>Too few aircraft samples</div>
+    <div><i style="background:transparent;border:2px solid #ff7a00"></i>Health facility inside a degraded cell (card: eyes on the area)</div>
+    <div style="opacity:.8">Worldwide 1° cells (0.5° from zoom 6) · rolling adsb.lol + adsb.fi sweep, known GNSS-interference regions first · cause, coverage and route safety Not reported · no cell = no aircraft heard, not "no jamming"</div>`);
+  let ctrl = null;
+  const refresh = async () => {
+    if (wanted.get(id) === false) return;
+    ctrl?.abort(); ctrl = new AbortController();
+    /* Worldwide: 1-degree cells for the whole planet when zoomed out; from
+     * zoom 6 the view's bbox at 0.5 degree. The server sweeps adsb.lol
+     * worldwide and caches it, so this is one cheap request. */
+    const z = map.getZoom();
+    let q = 'scope=world&res=1';
+    if (z >= 6) { const b = map.getBounds(); q = `scope=world&res=0.5&bbox=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((v) => v.toFixed(2)).join(',')}`; }
+    const r = await fetch(`/api/caregap/navigation-quality?${q}`, { signal: ctrl.signal });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'source unavailable');
+    const feats = (j.features || []).map((f) => ({ ...f, properties: { ...f.properties,
+      name: `Aircraft navigation quality (${j.cell_deg || 1}° cell)`, observed_at: f.properties.observed_at || 'Not reported',
+      note: j.interpretation || 'Reported accuracy only.', source: `${j.source || 'adsb.lol'} (${j.license || 'ODbL'})${j.stale ? ' · STALE' : ''}` } }));
+    // Health facilities inside degraded cells.
+    const cellDeg = j.cell_deg || 1;
+    const bad = new Map();
+    for (const f of feats) if (f.properties.state === 'low-accuracy-reported' || f.properties.state === 'integrity-loss-reported') {
+      const [x0, y0] = f.geometry.coordinates[0][0]; bad.set(`${Math.round(x0 / cellDeg)},${Math.round(y0 / cellDeg)}`, { f });
+    }
+    const hits = [];
+    const ix = bad.size ? await eyesIndex() : null;
+    if (bad.size) {
+      for (const sid of FACILITY_SOURCES()) {
+        for (const h of await sourceFeatures(sid)) {
+          const [x, y] = h.geometry?.coordinates || [];
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          const cell = bad.get(`${Math.floor(x / cellDeg)},${Math.floor(y / cellDeg)}`);
+          if (!cell) continue;
+          hits.push({ type: 'Feature', geometry: h.geometry, properties: { ...h.properties, name: h.properties?.name || 'Health facility (name not reported)',
+            navigation_quality: cell.f.properties.state === 'integrity-loss-reported'
+              ? `Inside a ${cellDeg}° cell where ${cell.f.properties.integrity_lost}/${cell.f.properties.adsb_samples} ADS-B aircraft broadcast with GNSS integrity lost (NIC 0, NACp 0) - consistent with jamming, cause Not reported`
+              : `Inside a ${cellDeg}° cell where aircraft reported low position accuracy (${cell.f.properties.low_accuracy}/${cell.f.properties.reported} reports NACp ≤ 5)`,
+            observed_at: cell.f.properties.observed_at, source_layer: sid, ...(hits.length < 1500 ? eyesFor(ix, x, y) : { eyes_note: 'Eyes-on-area summary computed for the first 1,500 facilities only; zoom in to refresh.' }) } });
+          cell.f.properties.facilities_in_cell = (cell.f.properties.facilities_in_cell || 0) + 1;
+          if (hits.length > 5000) break;
+        }
+      }
+    }
+    map.getSource(id)?.setData({ type: 'FeatureCollection', features: feats });
+    map.getSource(id + '-fac')?.setData({ type: 'FeatureCollection', features: hits });
+    const low = bad.size;
+    const lost = feats.filter((f) => f.properties.state === 'integrity-loss-reported').length;
+    stats[id] = { ...stats[id], features: feats.length, enabled: true, low, lost, facilities: hits.length, observed: j.observed_at };
+    const sw = j.sweep;
+    stats[id].sweep = sw;
+    setCount(def, `${feats.length} cells · ${low} degraded (${lost} integrity-loss)${hits.length ? ' · ' + hits.length + ' facilities' : ''}${sw && sw.anchors_planned ? ` · sweep ${sw.anchors_answered}/${sw.anchors_planned}` : ''}`);
+  };
+  await refresh();
+  every(def, def.refreshSec || 60, refresh);
+  let t = 0;
+  let lastKey = '';
+  map.on('moveend', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      // World cells do not change with a pan when zoomed out - only refetch for a new bbox.
+      const key = map.getZoom() >= 6 ? map.getBounds().toArray().flat().map((v) => v.toFixed(1)).join(',') : 'world';
+      if (key === lastKey || wanted.get(id) === false) return;
+      lastKey = key; refresh().catch(() => {});
+    }, 2000);
+  });
+  loaded.set(id, true);
+}
+
+/* ------------------------------------------------------------------ */
+/* "Eyes on the area" - indirect live signals around a health facility */
+/* inside a degraded (GPS jamming) or blackout area: aircraft overhead  */
+/* (OpenSky, global), nearest satellite sub-points (Satellites layer),  */
+/* military ADS-B, GDACS alerts, quakes and fires already in the app.   */
+/* None of these confirm conditions on the ground.                      */
+/* ------------------------------------------------------------------ */
+const EYES_NOTE = 'Indirect evidence only: aircraft, satellites and alerts near this site do not confirm conditions on the ground, the facility status, or that help can reach it.';
+const kmBetween = (x1, y1, x2, y2) => {
+  const r = Math.PI / 180, a = Math.sin(((y2 - y1) * r) / 2) ** 2 + Math.cos(y1 * r) * Math.cos(y2 * r) * Math.sin(((x2 - x1) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
+};
+const utcClock = (sec) => (sec ? new Date(sec * 1000).toISOString().slice(11, 19) + ' UTC' : 'Not reported');
+let eyesCache = { at: 0, p: null };
+function eyesIndex() {
+  if (eyesCache.p && Date.now() - eyesCache.at < 55000) return eyesCache.p;
+  eyesCache = { at: Date.now(), p: (async () => {
+    const grid = new Map();
+    let states = [];
+    try { const r = await fetch('/api/flights'); if (r.ok) states = (await r.json()).states || []; } catch { /* Not reported */ }
+    for (const st of states) {
+      const x = Number(st[5]), y = Number(st[6]);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || st[8] === true) continue;
+      const k = `${Math.floor(x)},${Math.floor(y)}`;
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push([x, y, Number(st[4]) || 0, String(st[1] || st[0] || '').trim()]);
+    }
+    const pts = async (sid) => (await sourceFeatures(sid)).filter((f) => f.geometry?.type === 'Point' && Number.isFinite(f.geometry.coordinates?.[0]))
+      .map((f) => ({ x: f.geometry.coordinates[0], y: f.geometry.coordinates[1], p: f.properties || {} }));
+    return { grid, flightsOk: states.length > 0, sats: await pts('live-satellites'), mil: await pts('live-military'),
+      gdacs: await pts('gdacs-alerts'), quakes: await pts('live-earthquakes'), fires: await pts('live-fires') };
+  })() };
+  return eyesCache.p;
+}
+function planesNear(ix, x, y, km) {
+  const d = Math.ceil(km / 100) + 0;
+  let n = 0, last = 0;
+  for (let i = Math.floor(x) - d; i <= Math.floor(x) + d; i++) for (let j = Math.floor(y) - d; j <= Math.floor(y) + d; j++) {
+    for (const p of ix.grid.get(`${i},${j}`) || []) if (kmBetween(x, y, p[0], p[1]) <= km) { n++; if (p[2] > last) last = p[2]; }
+  }
+  return { n, last };
+}
+function eyesFor(ix, x, y) {
+  const pl = planesNear(ix, x, y, 50);
+  const out = {
+    eyes_planes_overhead: ix.flightsOk ? `${pl.n} aircraft within 50 km now` : 'Not reported (flight feed unavailable)',
+    eyes_planes_last_seen: pl.n ? utcClock(pl.last) : 'Not reported',
+  };
+  if (ix.sats.length) {
+    const near = ix.sats.map((s) => [kmBetween(x, y, s.x, s.y), s.p.name || 'Satellite']).sort((a, b) => a[0] - b[0]).slice(0, 3);
+    out.eyes_satellites_nearest = near.map(([d, n]) => `${n} (${Math.round(d)} km to sub-point)`).join('; ');
+  } else out.eyes_satellites_nearest = 'Not reported (Satellites layer off or not loaded)';
+  const within = (list, km) => list.filter((o) => kmBetween(x, y, o.x, o.y) <= km);
+  const sig = [];
+  const mil = within(ix.mil, 150).length; if (mil) sig.push(`${mil} military ADS-B aircraft within 150 km`);
+  const g = within(ix.gdacs, 300); if (g.length) sig.push(`GDACS: ${g.slice(0, 2).map((o) => o.p.name || o.p.eventname || 'alert').join('; ')}`);
+  const q = within(ix.quakes, 200).length; if (q) sig.push(`${q} earthquake(s) past day within 200 km`);
+  const f = within(ix.fires, 25).length; if (f) sig.push(`${f} active fire detection(s) within 25 km`);
+  out.eyes_other_signals = sig.join(' · ') || 'None reported by the layers that are on';
+  out.eyes_note = EYES_NOTE;
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Blackout areas - plane coverage.                                     */
+/*  Power: ORNL ODIN live county outages (United States utilities that */
+/*   report to ODIN only). Elsewhere power outages are Not reported.   */
+/*  Communications: IODA (Georgia Tech) country-level internet outage  */
+/*   events, ongoing in the last 2 h. The affected area inside the     */
+/*   country is Not reported, so the country is outlined, not filled,  */
+/*   and its hospitals are not ringed.                                  */
+/* ------------------------------------------------------------------ */
+const ODIN_URL = 'https://ornl.opendatasoft.com/api/explore/v2.1/catalog/datasets/odin-real-time-outages-county/exports/geojson?select=communitydescriptor,county,state,name,metersaffected,cause,reportedstarttime,estimatedrestorationtime,geom';
+const NE_COUNTRIES_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson';
+async function addBlackout(def) {
+  const id = def.id;
+  for (const sfx of ['', '-comms', '-commspt', '-planes', '-fac']) map.addSource(id + sfx, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: id + '-fill', type: 'fill', source: id, paint: { 'fill-color': '#7c3aed', 'fill-opacity': ['interpolate', ['linear'], ['to-number', ['get', 'customers_out'], 0], 0, 0.12, 1000, 0.3, 20000, 0.5] } });
+  map.addLayer({ id: id + '-outline', type: 'line', source: id, paint: { 'line-color': '#c4b5fd', 'line-width': 1.2 } });
+  map.addLayer({ id: id + '-comms', type: 'line', source: id + '-comms', paint: { 'line-color': '#f472b6', 'line-width': 1.6, 'line-dasharray': [2, 2] } });
+  map.addLayer({ id: id + '-commspt', type: 'circle', source: id + '-commspt',
+    paint: { 'circle-color': 'rgba(244,114,182,0.25)', 'circle-stroke-color': '#f472b6', 'circle-stroke-width': 2, 'circle-radius': 9 } });
+  map.addLayer({ id: id + '-planes', type: 'circle', source: id + '-planes', minzoom: 3,
+    paint: { 'circle-color': '#7dd3fc', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2.5, 9, 5], 'circle-stroke-color': '#0b1420', 'circle-stroke-width': 1 } });
+  map.addLayer({ id: id + '-fac', type: 'circle', source: id + '-fac',
+    paint: { 'circle-color': 'rgba(196,181,253,0.18)', 'circle-stroke-color': '#a78bfa', 'circle-stroke-width': 2, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 5, 10, 10, 15, 14] } });
+  trackLayers(def, [id + '-fill', id + '-outline', id + '-comms', id + '-commspt', id + '-planes', id + '-fac']);
+  for (const x of ['-fill', '-commspt', '-planes', '-fac']) pickLayers.set(id + x, id);
+  addLegendRow(def, `<div><i style="background:#7c3aed"></i>Power outage area - ORNL ODIN (US counties; darker = more customers out)</div>
+    <div><i style="background:transparent;border:2px dashed #f472b6"></i>Internet outage signal - IODA (country level; area inside Not reported)</div>
+    <div><i style="background:#7dd3fc"></i>Aircraft over a power-outage area now (OpenSky)</div>
+    <div><i style="background:transparent;border:2px solid #a78bfa"></i>Health facility inside a power-outage area</div>
+    <div style="opacity:.8">Power outages outside ODIN coverage: Not reported. Planes and satellites overhead do not confirm conditions on the ground.</div>`);
+  let areas = [], comms = [], countries = null, fetched = 0;
+  const loadSources = async () => {
+    fetched = Date.now();
+    try {
+      const j = await (await fetch(ODIN_URL)).json();
+      const by = new Map();
+      for (const f of j.features || []) {
+        const p = f.properties || {}; const key = p.communitydescriptor || (p.county + ',' + p.state);
+        let a = by.get(key);
+        if (!a) { a = { geometry: f.geometry, county: p.county || 'Not reported', state: p.state || 'Not reported', out: 0, n: 0, utilities: new Set(), causes: new Set(), start: null, ert: null }; by.set(key, a); }
+        a.out += Number(p.metersaffected) || 0; a.n++;
+        if (p.name) a.utilities.add(String(p.name).replace(/,\d+$/, ''));
+        if (p.cause) a.causes.add(p.cause);
+        if (p.reportedstarttime && (!a.start || p.reportedstarttime < a.start)) a.start = p.reportedstarttime;
+        if (p.estimatedrestorationtime) a.ert = p.estimatedrestorationtime;
+      }
+      areas = [...by.values()].map((a) => ({ ...a, bbox: geomBbox(a.geometry) }));
+      stats[id] = { ...stats[id], power_error: null };
+    } catch (e) { stats[id] = { ...stats[id], power_error: String(e.message || e) }; }
+    try {
+      const until = Math.floor(Date.now() / 1000), from = until - 86400;
+      const ev = (await (await fetch(`https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events?from=${from}&until=${until}&entityType=country&limit=300`)).json()).data || [];
+      const live = ev.filter((e) => Number(e.start) + Number(e.duration) >= until - 7200);
+      const byC = new Map();
+      for (const e of live) {
+        const code = String(e.location || '').split('/')[1]; if (!code) continue;
+        const c = byC.get(code) || { code, name: e.location_name || code, sources: new Set(), start: Infinity, score: 0 };
+        c.sources.add(e.datasource); c.start = Math.min(c.start, Number(e.start)); c.score = Math.max(c.score, Number(e.score) || 0); byC.set(code, c);
+      }
+      if (byC.size && !countries) countries = (await (await fetch(NE_COUNTRIES_URL)).json()).features || [];
+      comms = [...byC.values()].map((c) => {
+        const f = (countries || []).find((k) => [k.properties?.ISO_A2_EH, k.properties?.ISO_A2].includes(c.code));
+        return { ...c, geometry: f?.geometry || null, label: f ? [Number(f.properties.LABEL_X), Number(f.properties.LABEL_Y)] : null };
+      });
+      stats[id] = { ...stats[id], comms_error: null };
+    } catch (e) { stats[id] = { ...stats[id], comms_error: String(e.message || e) }; }
+  };
+  const refresh = async () => {
+    if (wanted.get(id) === false) return;
+    if (!fetched || Date.now() - fetched > 600000) await loadSources();
+    eyesCache.at = 0;
+    const ix = await eyesIndex();
+    const facPts = [];
+    for (const sid of FACILITY_SOURCES()) for (const h of await sourceFeatures(sid)) {
+      const c = h.geometry?.coordinates; if (h.geometry?.type === 'Point' && Number.isFinite(c?.[0]) && Number.isFinite(c?.[1])) facPts.push([c[0], c[1], h, sid]);
+    }
+    const planes = [], facs = [];
+    const feats = areas.map((a) => {
+      const [w, s, e, n] = a.bbox;
+      let count = 0, last = 0;
+      for (let i = Math.floor(w); i <= Math.floor(e); i++) for (let j = Math.floor(s); j <= Math.floor(n); j++) for (const p of ix.grid.get(`${i},${j}`) || []) {
+        if (!pointInGeom(p[0], p[1], a.geometry)) continue;
+        count++; if (p[2] > last) last = p[2];
+        if (planes.length < 4000) planes.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p[0], p[1]] }, properties: { name: p[3] || 'Aircraft', over: `Power outage area: ${a.county}, ${a.state}`, last_seen: utcClock(p[2]), source: 'OpenSky (global ADS-B)', note: 'An aircraft overhead does not confirm conditions on the ground.' } });
+      }
+      let fc = 0;
+      for (const [x, y, h, sid] of facPts) {
+        if (!(x >= w && x <= e && y >= s && y <= n) || !pointInGeom(x, y, a.geometry)) continue;
+        fc++;
+        if (facs.length < 3000) facs.push({ type: 'Feature', geometry: h.geometry, properties: { ...h.properties, name: h.properties?.name || 'Health facility (name not reported)',
+          power_outage: `Inside a reported power-outage area: ${a.county}, ${a.state} (${a.out} customers out)`, outage_source: 'ORNL ODIN', source_layer: sid, ...(facs.length < 1500 ? eyesFor(ix, x, y) : { eyes_note: 'Eyes-on-area summary computed for the first 1,500 facilities only.' }) } });
+      }
+      return { type: 'Feature', geometry: a.geometry, properties: {
+        name: `Power outage - ${a.county}, ${a.state}`, customers_out: a.out, incidents: a.n, utilities: [...a.utilities].slice(0, 4).join('; ') || 'Not reported',
+        cause: [...a.causes].join('; ') || 'Not reported', started: a.start || 'Not reported', restoration_estimate: a.ert || 'Not reported',
+        planes_overhead_now: count, planes_last_seen: last ? utcClock(last) : 'Not reported', hospitals_affected: fc,
+        source: 'ORNL ODIN (outages) · OpenSky (aircraft)', note: 'Aircraft overhead do not confirm conditions on the ground. Power-outage coverage: US utilities reporting to ODIN only; elsewhere Not reported.' } };
+    });
+    const commsLines = [], commsPts = [];
+    for (const c of comms) {
+      if (c.geometry) commsLines.push({ type: 'Feature', geometry: c.geometry, properties: { name: c.name } });
+      if (!c.label || !Number.isFinite(c.label[0])) continue;
+      const pl = c.geometry ? (() => { let n = 0, last = 0; const [w, s, e, nn] = geomBbox(c.geometry);
+        for (let i = Math.floor(w); i <= Math.floor(e); i++) for (let j = Math.floor(s); j <= Math.floor(nn); j++) for (const p of ix.grid.get(`${i},${j}`) || []) if (pointInGeom(p[0], p[1], c.geometry)) { n++; if (p[2] > last) last = p[2]; }
+        return { n, last }; })() : { n: 0, last: 0 };
+      commsPts.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c.label }, properties: {
+        name: `Internet outage signal - ${c.name}`, signal: `IODA ${[...c.sources].join(', ')} (score ${Math.round(c.score)})`, started: utcClock(c.start),
+        affected_area: 'Not reported (country-level signal; the part of the country affected is unknown)', planes_over_country_now: ix.flightsOk ? pl.n : 'Not reported',
+        planes_last_seen: pl.last ? utcClock(pl.last) : 'Not reported', hospitals_affected: 'Not reported (area inside the country unknown)',
+        source: 'IODA, Georgia Tech (internet outages) · OpenSky (aircraft)', note: 'An outage signal is not confirmation of a communications blackout; aircraft overhead do not confirm ground conditions.' } });
+    }
+    map.getSource(id)?.setData({ type: 'FeatureCollection', features: feats });
+    map.getSource(id + '-comms')?.setData({ type: 'FeatureCollection', features: commsLines });
+    map.getSource(id + '-commspt')?.setData({ type: 'FeatureCollection', features: commsPts });
+    map.getSource(id + '-planes')?.setData({ type: 'FeatureCollection', features: planes });
+    map.getSource(id + '-fac')?.setData({ type: 'FeatureCollection', features: facs });
+    const totalFac = feats.reduce((t, f) => t + f.properties.hospitals_affected, 0);
+    stats[id] = { ...stats[id], features: feats.length + commsPts.length, enabled: true, power_areas: feats.length, comms_countries: commsPts.length, planes: planes.length, facilities: totalFac };
+    setCount(def, `${feats.length} power · ${commsPts.length} internet · ${planes.length} planes · ${totalFac} facilities`);
+  };
+  await refresh();
+  every(def, def.refreshSec || 60, refresh);
+  loaded.set(id, true);
+}
+
+const GDACS_URL = 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;VO;DR;WF&alertlevel=green;orange;red';
+const GDACS_COLOR = ['match', ['get', 'alertlevel'], 'Red', '#ef4444', 'Orange', '#f97316', '#22c55e'];
+let gdacsAll = [];
+async function addGdacs(def) {
+  const id = def.id;
+  map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: id + '-ring', type: 'circle', source: id,
+    paint: { 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': GDACS_COLOR, 'circle-stroke-width': 2.2,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['match', ['get', 'alertlevel'], 'Red', 11, 'Orange', 8, 6], 8, ['match', ['get', 'alertlevel'], 'Red', 22, 'Orange', 16, 12]] } });
+  map.addLayer({ id: id + '-dot', type: 'circle', source: id, paint: { 'circle-color': GDACS_COLOR, 'circle-radius': 3.5, 'circle-stroke-color': '#0b1420', 'circle-stroke-width': 1 } });
+  map.addLayer({ id: id + '-labels', type: 'symbol', source: id, minzoom: 3,
+    layout: { 'text-field': ['concat', ['get', 'eventtype'], ' · ', ['get', 'alertlevel']], 'text-size': 10, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true },
+    paint: { 'text-color': '#fde68a', 'text-halo-color': '#1f1300', 'text-halo-width': 1.2 } });
+  trackLayers(def, [id + '-ring', id + '-dot', id + '-labels']);
+  pickLayers.set(id + '-ring', id); pickLayers.set(id + '-dot', id);
+  addLegendRow(def, `<div><i style="background:#ef4444"></i>Red alert</div><div><i style="background:#f97316"></i>Orange</div><div><i style="background:#22c55e"></i>Green</div>
+    <div style="opacity:.8">GDACS (EC JRC / UN OCHA) · EQ quake, TC cyclone, FL flood, VO volcano, DR drought, WF wildfire</div>`);
+  const refresh = async () => {
+    const j = await (await fetch(GDACS_URL)).json();
+    gdacsAll = (j.features || []).filter((f) => f?.geometry?.type === 'Point').map((f) => {
+      const p = f.properties || {};
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: f.geometry.coordinates.slice(0, 2) }, properties: {
+        name: (p.name || p.eventname || 'GDACS event').slice(0, 120), eventtype: p.eventtype || 'Not reported', alertlevel: p.alertlevel || 'Not reported',
+        country: p.country || 'Not reported', fromdate: p.fromdate || 'Not reported', todate: p.todate || 'Not reported', iscurrent: String(p.iscurrent ?? 'Not reported'),
+        severity: p.severitydata?.severitytext || 'Not reported',
+        report: Number.isFinite(Number(p.eventid)) ? `https://www.gdacs.org/report.aspx?eventid=${p.eventid}&episodeid=${p.episodeid}&eventtype=${p.eventtype}` : 'Not reported',
+        source: 'GDACS', _from: Date.parse(p.fromdate) || null, _to: Date.parse(p.todate) || null } };
+    });
+    applyGdacsTime();
+    stats[id] = { ...stats[id], features: gdacsAll.length, enabled: true };
+    setCount(def, gdacsAll.length);
+  };
+  await refresh();
+  every(def, def.refreshSec || 900, refresh);
+  loaded.set(id, true);
+}
+function applyGdacsTime() {
+  const t = scrub.targetMs();
+  const feats = scrub.offset === 0 ? gdacsAll : gdacsAll.filter((f) => (f.properties._from == null || f.properties._from <= t) && (f.properties._to == null || f.properties._to >= t - 86400000));
+  map.getSource('gdacs-alerts')?.setData({ type: 'FeatureCollection', features: feats });
+}
+
+async function addLocalAdsb(def) {
+  const id = def.id;
+  const r = await fetch('/api/local-receivers/aircraft');
+  const j = await r.json().catch(() => ({}));
+  if (!j.configured) {
+    stats[id] = { error: 'needs LOCAL_RECEIVER_FEEDS in .env', enabled: true };
+    setCount(def, 'needs receiver');
+    loaded.set(id, true);
+    return;
+  }
+  map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: id + '-dots', type: 'circle', source: id, paint: { 'circle-color': '#e879f9', 'circle-radius': 4, 'circle-stroke-color': '#2a0a2e', 'circle-stroke-width': 1 } });
+  trackLayers(def, [id + '-dots']);
+  pickLayers.set(id + '-dots', id);
+  const refresh = async () => {
+    const d = await (await fetch('/api/local-receivers/aircraft')).json();
+    const feats = (d.records || []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon)).map((a) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
+      properties: { name: (a.flight || a.hex || 'Aircraft').toString().trim(), hex: a.hex || 'Not reported', altitude_ft: a.alt_baro ?? 'Not reported', source: 'Local receiver' } }));
+    map.getSource(id)?.setData({ type: 'FeatureCollection', features: feats });
+    stats[id] = { ...stats[id], features: feats.length, enabled: true };
+    setCount(def, feats.length);
+  };
+  await refresh();
+  every(def, def.refreshSec || 10, refresh);
+  loaded.set(id, true);
+}
+
+/* ------------------------------------------------------------------ */
+/* 4D time scrubber (ported from caregapPanel.js): -24 h replay to     */
+/* +6 h forecast. Drives the weather radar / IR / lightning frames,    */
+/* the USGS earthquakes and GDACS by their own timestamps. Nothing     */
+/* is extrapolated: a layer with no frame for that time keeps its      */
+/* nearest earlier frame and says so.                                  */
+/* ------------------------------------------------------------------ */
+let quakeCache = null;
+const scrub = {
+  offset: 0, timer: null,
+  targetMs() { return Date.now() + this.offset * 3600000; },
+};
+function nearestFrame(times, target) {
+  let best = null;
+  for (const t of times) { const ms = Date.parse(String(t).endsWith('Z') || /[+-]\d\d:?\d\d$/.test(String(t)) ? t : t + 'Z'); if (Number.isFinite(ms) && ms <= target) best = t; }
+  return best ?? times[0];
+}
+function apply4DTime(hrs) {
+  scrub.offset = Number(hrs) || 0;
+  const target = scrub.targetMs();
+  const lab = document.getElementById('t4d-label');
+  const sign = scrub.offset > 0 ? `+${scrub.offset}h Forecast` : scrub.offset < 0 ? `${scrub.offset}h Replay` : 'LIVE (T+0h)';
+  const notes = [];
+  for (const [lid, st] of weatherState) {
+    if (!st.times?.length) continue;
+    const t = scrub.offset === 0 ? st.times[st.times.length - 1] : nearestFrame(st.times, target);
+    const def = [...LAYERS, ...LIVE].find((d) => d.id === lid);
+    if (def && t !== st.time) { setWeatherTime(def, t); updateTimeSlider(def, st.times, t); }
+    notes.push(`${lid.replace('weather-', '')} ${String(t).slice(11, 16)}Z`);
+  }
+  if (quakeCache && map.getSource('live-earthquakes')) {
+    const feats = scrub.offset >= 0 ? quakeCache.features : quakeCache.features.filter((f) => Number(f.properties?.time) <= target);
+    map.getSource('live-earthquakes').setData({ ...quakeCache, features: feats });
+    notes.push(`quakes ${feats.length}`);
+  }
+  if (gdacsAll.length) { applyGdacsTime(); }
+  if (scrub.offset > 0) notes.push('forecast frames Not reported - showing latest');
+  if (lab) lab.textContent = `◷ 4D: ${sign}`;
+  const nt = document.getElementById('t4d-note');
+  if (nt) nt.textContent = new Date(target).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' + (notes.length ? ' · ' + notes.join(' · ') : ' · no time-stamped layer on');
+  window.__scrub4d = { offset: scrub.offset, target, notes };
+}
+function build4DScrubber() {
+  if (document.getElementById('t4d')) return;
+  const bar = document.createElement('div');
+  bar.id = 't4d';
+  bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:34px;z-index:20;display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:8px;background:rgba(15,23,42,.9);border:1px solid rgba(56,189,248,.35);color:#bae6fd;font:11px/1.3 system-ui,sans-serif;max-width:min(640px,92vw)';
+  bar.innerHTML = `<span id="t4d-label" style="font-weight:700;min-width:120px">◷ 4D Time: LIVE (T+0h)</span>
+    <input id="t4d-range" type="range" min="-24" max="6" step="1" value="0" style="flex:1;min-width:140px;accent-color:#38bdf8;cursor:pointer" aria-label="4D Spatiotemporal Time Scrubber (-24h Past to +6h Future)">
+    <button id="t4d-live" type="button" style="cursor:pointer;font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid #34d399;background:rgba(16,185,129,.2);color:#d1fae5">LIVE</button>
+    <button id="t4d-play" type="button" style="cursor:pointer;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;border:1px solid #38bdf8;background:rgba(56,189,248,.18);color:#e0f2fe">▶ 4D</button>
+    <span id="t4d-note" style="opacity:.8;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px"></span>`;
+  document.body.append(bar);
+  // Narrow screens: the layer panel is a bottom sheet (46vh) - sit above it.
+  const mq = window.matchMedia('(max-width: 640px)');
+  const place = () => { bar.style.bottom = mq.matches ? 'calc(46vh + 14px)' : '34px'; };
+  place(); mq.addEventListener?.('change', place);
+  const range = bar.querySelector('#t4d-range'), play = bar.querySelector('#t4d-play');
+  range.addEventListener('input', () => apply4DTime(range.value));
+  bar.querySelector('#t4d-live').addEventListener('click', () => { if (scrub.timer) { clearInterval(scrub.timer); scrub.timer = null; play.textContent = '▶ 4D'; } range.value = '0'; apply4DTime(0); });
+  play.addEventListener('click', () => {
+    if (scrub.timer) { clearInterval(scrub.timer); scrub.timer = null; play.textContent = '▶ 4D'; return; }
+    play.textContent = '❚❚ 4D';
+    let cur = Number(range.value); if (cur >= 6) cur = -24;
+    scrub.timer = setInterval(() => { cur += 2; if (cur > 6) cur = -24; range.value = String(cur); apply4DTime(cur); }, 1200);
+  });
+  apply4DTime(0);
+}
+
+/* Keyboard zoom, as src/camera.js: + / = / PageUp in, - / _ / PageDown out.
+ * Ignored while typing in an input, textarea, select or editable element. */
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const zin = e.key === '+' || e.key === '=' || e.key === 'PageUp';
+  const zout = e.key === '-' || e.key === '_' || e.key === 'PageDown';
+  if (!zin && !zout) return;
+  e.preventDefault();
+  e.stopPropagation(); // the map's own keyboard handler would zoom a second time
+  map.easeTo({ zoom: map.getZoom() + (zin ? 1 : -1), duration: 250 });
+}, true);
+
+async function loadLiveLayer(def) {
+  if (def.kind === 'keyed') {
+    let configured = false;
+    try { configured = !!(await (await fetch('/api/mapillary/status')).json()).configured; } catch { /* down */ }
+    stats[def.id] = { error: configured ? 'token present - viewer not ported' : 'needs MAPILLARY token in .env', enabled: true };
+    setCount(def, configured ? 'token set' : 'needs token');
+    say(def.name + (configured ? ': token present; the street-level viewer is not ported yet' : ': needs a Mapillary token (.env)'), !configured);
+    loaded.set(def.id, true);
+    return;
+  }
+  try {
+    if (def.feed === 'harmandir') { await addHarmandir(def); return; }
+    if (def.feed === 'navquality') { await addNavQuality(def); return; }
+    if (def.feed === 'blackout') { await addBlackout(def); return; }
+    if (def.feed === 'gdacs') { await addGdacs(def); return; }
+    if (def.feed === 'localadsb') { await addLocalAdsb(def); return; }
+    if (def.feed === 'gurdwaras') { await addGurdwaras(def); return; }
+    if (def.feed === 'earthquakes') {
+      const url = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson';
+      map.addSource('live-earthquakes', { type: 'geojson', data: url, cluster: true, clusterRadius: 38, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
+      addClusterChips(def.id, 'live-earthquakes');
+      // M>=5.0 drawn as significant, like the Cesium layer — with the icons, not below the cutoff.
+      map.addLayer({ id: 'live-earthquakes-sig', type: 'circle', source: 'live-earthquakes',
+        minzoom: MARKER_CUTOFF_ZOOM,
+        filter: ['all', unclusteredFilter, ['>=', ['to-number', ['coalesce', ['get', 'mag'], 0]], 5]],
+        paint: { 'circle-color': 'rgba(244,114,182,0.18)', 'circle-stroke-color': '#f472b6', 'circle-stroke-width': 1.6,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 8, 6, 18, 10, 30] } });
+      const magFactor = ['max', 0.55, ['min', 2.4, ['/', ['to-number', ['coalesce', ['get', 'mag'], 1]], 3]]];
+      map.addLayer({ id: 'live-earthquakes-icons', type: 'symbol', source: 'live-earthquakes',
+        minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+        layout: pointIconLayout('hazard-quake',
+          ['interpolate', ['linear'], ['zoom'], 0.9, ['*', 0.16, magFactor], 6, ['*', 0.24, magFactor], 10, ['*', 0.36, magFactor]]) });
+      map.addLayer({ id: 'live-earthquakes-labels', type: 'symbol', source: 'live-earthquakes',
+        minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+        layout: { 'text-field': ['concat', 'M', ['to-string', ['coalesce', ['get', 'mag'], '?']]], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': '#ffd6e8', 'text-halo-color': '#2b0716', 'text-halo-width': 1.3 } });
+      trackLayers(def, ['live-earthquakes-clusters', 'live-earthquakes-counts', 'live-earthquakes-singles', 'live-earthquakes-single-counts', 'live-earthquakes-sig', 'live-earthquakes-icons', 'live-earthquakes-labels']);
+      stats[def.id] = { features: 'live', enabled: true };
+      fetch(url).then((r) => r.json()).then((j) => { quakeCache = j; if (scrub.offset < 0) apply4DTime(scrub.offset); stats[def.id].features = j.features?.length ?? 0; setCount(def, stats[def.id].features); }).catch(() => {});
+      every(def, 60, async () => {
+        const j = await (await fetch(url + '?t=' + Date.now())).json();
+        quakeCache = j;
+        if (scrub.offset < 0) apply4DTime(scrub.offset); else map.getSource('live-earthquakes')?.setData(j);
+        stats[def.id].features = j.features?.length ?? 0;
+        setCount(def, stats[def.id].features);
+      });
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'flights') {
+      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: 0.34, rotate: true, labels: false });
+      trackLayers(def, ids);
+      const poll = async () => {
+        try {
+          const r = await fetch('/api/flights');
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const payload = await r.json();
+          const features = (payload.states || [])
+            .filter((row) => Number.isFinite(row[5]) && Number.isFinite(row[6]))
+            .map((row) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [row[5], row[6]] },
+              properties: { name: String(row[1] || row[0] || '').trim(), _icon: 'aircraft', rotate: Number.isFinite(row[10]) ? row[10] : 0,
+                origin_country: row[2] || '', altitude_m: row[7] ?? '', velocity_ms: row[9] ?? '', icao24: row[0] || '' } }));
+          map.getSource('live-flights')?.setData({ type: 'FeatureCollection', features });
+          stats['live-flights'] = { features: features.length, enabled: stats['live-flights']?.enabled !== false };
+          setCount(def, features.length);
+        } catch (e) {
+          stats['live-flights'] = { error: String(e.message || e), enabled: true };
+          setCount(def, 'rate-limited');
+        }
+      };
+      poll();
+      refreshTimers.set(def.id, setInterval(() => { if (stats[def.id]?.enabled !== false) poll(); }, (def.refreshSec || 45) * 1000));
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'military' || def.feed === 'awareness') {
+      const r = await feeds.military();
+      if (def.feed === 'military') {
+        trackLayers(def, clusteredPoints(def, def.id, r.features, { radius: 34, iconSize: 0.36, rotate: true }));
+      } else {
+        map.addSource(def.id, { type: 'geojson', data: r.features });
+        map.addLayer({ id: def.id + '-heat', type: 'heatmap', source: def.id,
+          paint: { 'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 1, 14, 8, 40], 'heatmap-opacity': 0.7,
+            'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.2, '#78350f', 0.5, '#d97706', 0.8, '#fbbf24', 1, '#fff7d6'] } });
+        trackLayers(def, [def.id + '-heat']);
+      }
+      stats[def.id] = { features: r.raw, enabled: true, note: def.feed === 'awareness' ? 'derived density, not a threat assessment' : '' };
+      setCount(def, r.raw);
+      every(def, def.refreshSec || 30, async () => {
+        const n = await feeds.military();
+        map.getSource(def.id)?.setData(n.features);
+        stats[def.id].features = n.raw; setCount(def, n.raw);
+      });
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'globalSatellites') {
+      const r = await feeds.globalSatellites();
+      map.addSource(def.id, { type: 'geojson', data: r.features });
+      map.addLayer({ id: def.id + '-ring', type: 'circle', source: def.id,
+        paint: { 'circle-radius': 13, 'circle-color': 'rgba(168,85,247,0.28)', 'circle-stroke-color': '#ffd166', 'circle-stroke-width': 2 } });
+      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id,
+        layout: { ...pointIconLayout('satellite', 0.34),
+          'text-field': ['concat', '#', ['to-string', ['get', 'rank']], ' ', ['get', 'iso2']], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
+          'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': '#ffe2a8', 'text-halo-color': '#120e06', 'text-halo-width': 1.4 } });
+      pickLayers.set(def.id + '-ring', def.id);
+      trackLayers(def, [def.id + '-ring', def.id + '-icons']);
+      window.__globalSatItems = r.items;
+      stats[def.id] = { features: r.raw, enabled: true, generatedAt: r.generatedAt };
+      setCount(def, `${r.raw} sites`);
+      every(def, def.refreshSec, async () => {
+        const n = await feeds.globalSatellites();
+        map.getSource(def.id)?.setData(n.features);
+        window.__globalSatItems = n.items;
+        setCount(def, `${n.raw} sites`);
+      });
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'satellites' || def.feed === 'starlink') {
+      await addSatellites(def, def.feed === 'starlink');
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'disasterEo') {
+      await addDisasterEo(def);
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'orbits') {
+      const r = await feeds.satelliteOrbits();
+      trackLayers(def, await addLines(def, r.features, '#c7d2fe', 1.1, [2, 2]));
+      stats[def.id] = { features: r.raw, enabled: true };
+      setCount(def, r.raw);
+      every(def, def.refreshSec, async () => { const n = await feeds.satelliteOrbits(); map.getSource(def.id)?.setData(n.features); });
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'perimeters') {
+      const r = await feeds.perimeterPolygons();
+      map.addSource(def.id + '-poly', { type: 'geojson', data: r.polygons });
+      map.addLayer({ id: def.id + '-fill', type: 'fill', source: def.id + '-poly', paint: { 'fill-color': '#ef4444', 'fill-opacity': 0.32 } });
+      map.addLayer({ id: def.id + '-outline', type: 'line', source: def.id + '-poly', paint: { 'line-color': '#ff8a80', 'line-width': 1.4 } });
+      pickLayers.set(def.id + '-fill', def.id);
+      const ids = [def.id + '-fill', def.id + '-outline', ...clusteredPoints(def, def.id, r.points, { radius: 30, iconSize: 0.42 })];
+      trackLayers(def, ids);
+      stats[def.id] = { features: r.raw, enabled: true };
+      setCount(def, r.raw);
+      let perimAbort = null;
+      every(def, def.refreshSec, async () => {
+        perimAbort?.abort();
+        const ac = new AbortController();
+        perimAbort = ac;
+        try {
+          const n = await feeds.perimeterPolygons({ signal: ac.signal });
+          if (ac.signal.aborted) return;
+          if (!n.changed) return;
+          map.getSource(def.id + '-poly')?.setData(n.polygons);
+          map.getSource(def.id)?.setData(n.points);
+          stats[def.id].features = n.raw;
+          setCount(def, n.raw);
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+          throw err;
+        }
+      });
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'cyclones') {
+      const r = await feeds.cyclonesFull();
+      map.addSource(def.id + '-cone', { type: 'geojson', data: r.cones });
+      map.addLayer({ id: def.id + '-cone', type: 'fill', source: def.id + '-cone', paint: { 'fill-color': '#7fe6ed', 'fill-opacity': 0.22 } });
+      map.addSource(def.id + '-track', { type: 'geojson', data: r.tracks });
+      map.addLayer({ id: def.id + '-track', type: 'line', source: def.id + '-track', paint: { 'line-color': '#7fe6ed', 'line-width': 2, 'line-dasharray': [2, 1.5] } });
+      map.addSource(def.id + '-fc', { type: 'geojson', data: r.forecast });
+      map.addLayer({ id: def.id + '-fc', type: 'circle', source: def.id + '-fc', paint: { 'circle-color': '#7fe6ed', 'circle-radius': 4, 'circle-stroke-color': '#0b1420', 'circle-stroke-width': 1 } });
+      map.addSource(def.id, { type: 'geojson', data: r.centers });
+      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id, layout: pointIconLayout('hazard-cyclone', 0.5) });
+      ['-cone', '-track', '-fc'].forEach((x) => pickLayers.set(def.id + x, def.id));
+      trackLayers(def, [def.id + '-cone', def.id + '-track', def.id + '-fc', def.id + '-icons']);
+      stats[def.id] = { features: r.raw, enabled: true, note: r.coverage };
+      setCount(def, r.raw ? r.raw : '0 active');
+      every(def, def.refreshSec, async () => {
+        const n = await feeds.cyclonesFull();
+        map.getSource(def.id + '-cone')?.setData(n.cones); map.getSource(def.id + '-track')?.setData(n.tracks);
+        map.getSource(def.id + '-fc')?.setData(n.forecast); map.getSource(def.id)?.setData(n.centers);
+        setCount(def, n.raw ? n.raw : '0 active');
+      });
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'windlines') {
+      const r = await feeds.windStreamlines();
+      map.addSource(def.id, { type: 'geojson', data: r.features });
+      map.addLayer({ id: def.id + '-lines', type: 'line', source: def.id,
+        paint: { 'line-color': ['interpolate', ['linear'], ['get', 'speed'], 0, '#93c5fd', 6, '#a7f3d0', 12, '#fde68a', 20, '#fca5a5'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 6, 1.4], 'line-opacity': 0.75 } });
+      pickLayers.set(def.id + '-lines', def.id);
+      trackLayers(def, [def.id + '-lines']);
+      stats[def.id] = { features: r.raw, enabled: true, note: r.valid };
+      setCount(def, r.raw);
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'bhote') {
+      const r = await feeds.bhoteEvent();
+      const ids = [];
+      const rect = r.imagery?.rectangle;
+      if (rect && r.imagery.after?.path) {
+        map.addSource(def.id + '-after', { type: 'image', url: '/events/bhote-koshi-2026/' + r.imagery.after.path,
+          coordinates: [[rect.west, rect.north], [rect.east, rect.north], [rect.east, rect.south], [rect.west, rect.south]] });
+        map.addLayer({ id: def.id + '-after', type: 'raster', source: def.id + '-after', paint: { 'raster-opacity': 0.9 } });
+        ids.push(def.id + '-after');
+      }
+      ids.push(...await addLines(def, r.lines, '#38bdf8', 3));
+      map.addSource(def.id + '-pts', { type: 'geojson', data: r.points });
+      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id + '-pts', layout: pointIconLayout('bhote', 0.42) });
+      map.addLayer({ id: def.id + '-labels', type: 'symbol', source: def.id + '-pts', minzoom: 10,
+        layout: { 'text-field': ['get', 'name'], 'text-size': 10, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': '#fff3d6', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
+      ids.push(def.id + '-icons', def.id + '-labels');
+      trackLayers(def, ids);
+      stats[def.id] = { features: r.raw, enabled: true };
+      setCount(def, r.raw);
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'bhotelocator') {
+      const r = await feeds.bhoteLocator();
+      const ids = await addLines(def, r.line, '#fbbf24', 2.4);
+      map.addSource(def.id + '-pts', { type: 'geojson', data: r.points });
+      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id + '-pts', layout: pointIconLayout('bhote', 0.4) });
+      ids.push(def.id + '-icons');
+      trackLayers(def, ids);
+      stats[def.id] = { features: r.raw, enabled: true };
+      setCount(def, r.raw);
+      loaded.set(def.id, true);
+      return;
+    }
+    if (def.feed === 'traffic') { await addTraffic(def); loaded.set(def.id, true); return; }
+    if (def.kind === 'raster') {
+      if (def.feed === 'gibs') await addGibs(def);
+      else await addWeatherStrips(def);
+    } else if (def.feed === 'alpr') {
+      await addAlprVector(def);
+    } else if (def.kind === 'cables' || def.kind === 'cables-points') {
+      await addCables(def);
+    } else {
+      await addFeedPoints(def);
+    }
+    if (def.refreshSec && !refreshTimers.has(def.id) && def.kind !== 'raster') {
+      every(def, def.refreshSec, async () => {
+        const src = map.getSource(def.id);
+        if (!src?.setData) return;
+        const fn = feeds[def.feed === 'wind' ? 'windArrows' : def.feed];
+        if (!fn) return;
+        const r = def.feed === 'installations' ? await fn(viewBox()) : await fn();
+        src.setData(r.features || r);
+        stats[def.id] = { ...stats[def.id], features: r.raw ?? (r.features?.features?.length ?? 0), enabled: true };
+        setCount(def, feedCountLabel(def, r));
+      });
+    }
+    loaded.set(def.id, true);
+  } catch (e) {
+    stats[def.id] = { error: String(e.message || e), enabled: true };
+    setCount(def, errorLabel(def, e));
+    say(def.name + ': ' + String(e.message || e).slice(0, 60), true);
+  }
+}
+
+/* Say why a feed is empty when the server tells us (e.g. AIS needs a key). */
+function errorLabel(def, e) {
+  const msg = String(e?.message || e || '');
+  if (/\b503\b/.test(msg) && def.feed === 'vessels') return 'needs AIS key';
+  if (/\b(401|403)\b/.test(msg)) return 'key refused';
+  if (/\b429\b/.test(msg)) return 'rate-limited';
+  if (/\b503\b/.test(msg)) return 'not configured';
+  return 'unavailable';
+}
+function feedCountLabel(def, r) {
+  if (def.feed === 'fires' && Number.isFinite(r.shown) && r.shown !== r.raw) return `${r.shown.toLocaleString()} of ${r.raw.toLocaleString()}`;
+  if (def.feed === 'transit' && Number.isFinite(r.feeds)) return `${(r.raw ?? 0).toLocaleString()} · ${r.feeds} feeds`;
+  return r.raw ?? (r.features?.features?.length ?? 0);
+}
+
+const loading = new Map();
+const wanted = new Map(); // def.id -> checkbox state
+
+const IMPORT_COLORS = ['#ffd166', '#7dd3fc', '#86efac', '#f5c16c', '#c4b5fd', '#f9a8d4'];
+const importLayers = [];
+let importSeq = 0;
+
+function importLayerIds(id) {
+  return [id + '-fill', id + '-line', id + '-dots', id + '-labels'];
+}
+
+function bboxOfFeatures(features) {
+  let minX = 180, minY = 90, maxX = -180, maxY = -90, n = 0;
+  const walk = (node) => {
+    if (!node) return;
+    if (typeof node[0] === 'number') {
+      minX = Math.min(minX, node[0]); maxX = Math.max(maxX, node[0]);
+      minY = Math.min(minY, node[1]); maxY = Math.max(maxY, node[1]);
+      n += 1;
+      return;
+    }
+    if (Array.isArray(node)) for (const c of node) walk(c);
+  };
+  for (const f of features) walk(f?.geometry?.coordinates);
+  if (!n || maxX - minX > 180) return null;
+  return [minX, minY, maxX, maxY];
+}
+
+function setImportVisibility(id, on) {
+  for (const lid of importLayerIds(id)) {
+    if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', on ? 'visible' : 'none');
+  }
+  const rec = importLayers.find((r) => r.def.id === id);
+  if (rec) rec.def.on = on;
+  if (stats[id]) stats[id].enabled = on;
+  wanted.set(id, on);
+}
+
+function removeImportLayer(id) {
+  const i = importLayers.findIndex((r) => r.def.id === id);
+  if (i < 0) return;
+  for (const lid of importLayerIds(id)) {
+    if (map.getLayer(lid)) map.removeLayer(lid);
+    pickLayers.delete(lid);
+  }
+  if (map.getSource(id)) map.removeSource(id);
+  defLayers.delete(id);
+  wanted.delete(id);
+  loaded.delete(id);
+  delete stats[id];
+  importLayers.splice(i, 1);
+  renderImportList();
+}
+
+function renderImportList() {
+  const list = document.getElementById('imp-list');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const rec of importLayers) {
+    const row = document.createElement('div');
+    row.className = 'row imp-row';
+    row.id = 'row-' + rec.def.id;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = rec.def.on !== false;
+    cb.setAttribute('aria-label', 'Toggle ' + rec.def.name);
+    cb.addEventListener('change', () => setImportVisibility(rec.def.id, cb.checked));
+    const sw = document.createElement('span');
+    sw.className = 'sw';
+    sw.style.background = rec.def.color;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = rec.def.name;
+    const ct = document.createElement('span');
+    ct.className = 'ct';
+    ct.textContent = String(rec.result.counts?.features ?? rec.result.features.length);
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'imp-remove';
+    rm.textContent = 'Remove';
+    rm.setAttribute('aria-label', 'Remove ' + rec.def.name);
+    rm.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); removeImportLayer(rec.def.id); });
+    row.append(cb, sw, nm, ct, rm);
+    list.append(row);
+  }
+}
+
+function addImportedFc(result) {
+  if (importLayers.length >= (localFiles.IMPORT_LIMITS?.maxLayers || 8)) {
+    throw new localFiles.ImportError('limit', 'Already at the 8-file on-device limit');
+  }
+  importSeq += 1;
+  const id = 'local-import-' + importSeq;
+  const color = IMPORT_COLORS[(importSeq - 1) % IMPORT_COLORS.length];
+  const label = result.name.replace(/^.*[\\/]/, '');
+  const def = { id, name: label, color, kind: 'import', on: true };
+  const fc = { type: 'FeatureCollection', features: result.features };
+  map.addSource(id, { type: 'geojson', data: fc });
+  map.addLayer({ id: id + '-fill', type: 'fill', source: id, filter: ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']],
+    paint: { 'fill-color': color, 'fill-opacity': 0.28 } });
+  map.addLayer({ id: id + '-line', type: 'line', source: id, filter: ['any',
+      ['==', ['geometry-type'], 'LineString'], ['==', ['geometry-type'], 'MultiLineString'],
+      ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']],
+    paint: { 'line-color': color, 'line-width': 1.8, 'line-opacity': 0.9 } });
+  map.addLayer({ id: id + '-dots', type: 'circle', source: id, filter: ['any', ['==', ['geometry-type'], 'Point'], ['==', ['geometry-type'], 'MultiPoint']],
+    paint: { 'circle-color': color, 'circle-radius': 5, 'circle-stroke-color': '#1a1206', 'circle-stroke-width': 1 } });
+  map.addLayer({ id: id + '-labels', type: 'symbol', source: id, filter: ['any', ['==', ['geometry-type'], 'Point'], ['==', ['geometry-type'], 'MultiPoint']],
+    layout: {
+      'text-field': ['get', 'name'], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
+      'text-offset': [0, 1], 'text-anchor': 'top',
+      'text-allow-overlap': true, 'text-ignore-placement': true, 'text-optional': true,
+    },
+    paint: { 'text-color': '#e2e8f0', 'text-halo-color': '#0b1420', 'text-halo-width': 1.2 } });
+  pickLayers.set(id + '-fill', id);
+  pickLayers.set(id + '-line', id);
+  pickLayers.set(id + '-dots', id);
+  trackLayers(def, importLayerIds(id));
+  wanted.set(id, true);
+  loaded.set(id, true);
+  const note = result.truncated
+    ? 'truncated to the Vega 8 on-device limit'
+    : (result.ignoredNetworkLinks ? 'NetworkLinks ignored · stayed on this device' : 'on this device only');
+  stats[id] = { features: result.features.length, enabled: true, note };
+  importLayers.push({ def, result });
+  renderImportList();
+  const box = bboxOfFeatures(result.features);
+  if (box) {
+    try { map.fitBounds(box, { padding: 48, duration: 800, essential: false }); } catch { /* bounds */ }
+  }
+}
+
+function setImportStatus(msg, isError) {
+  const el = document.getElementById('imp-status');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('imp-err', !!isError);
+}
+
+async function importLocalFiles(fileList) {
+  const files = [...(fileList || [])].filter(Boolean);
+  if (!files.length) return;
+  for (const file of files) {
+    if (importLayers.length >= (localFiles.IMPORT_LIMITS?.maxLayers || 8)) {
+      setImportStatus('Already at the 8-file on-device limit.', true);
+      break;
+    }
+    if (file.size > (localFiles.IMPORT_LIMITS?.maxFileBytes || 2 * 1048576)) {
+      setImportStatus(`${file.name} is over the 2 MB on-device limit.`, true);
+      continue;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const result = await localFiles.parseLocalImport(file.name, buf);
+      addImportedFc(result);
+      const extra = result.truncated ? ' (truncated to the Vega 8 limit)' : '';
+      setImportStatus(`Imported ${file.name} — ${result.features.length} features${extra}. Files stay on this device.`, false);
+      say(`imported ${file.name}: ${result.features.length} features`);
+    } catch (err) {
+      setImportStatus(`${file.name}: ${err.message || err}`, true);
+      say(`import failed: ${file.name}`, true);
+    }
+  }
+}
+
+function isFileDrag(e) {
+  try { return Array.from(e.dataTransfer?.types || []).includes('Files'); } catch { return false; }
+}
+
+function wireFileDrop(el) {
+  if (!el || el.dataset.impDrop === '1') return;
+  el.dataset.impDrop = '1';
+  el.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    el.classList.add('imp-over');
+  });
+  el.addEventListener('dragleave', () => el.classList.remove('imp-over'));
+  el.addEventListener('drop', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    el.classList.remove('imp-over');
+    importLocalFiles(e.dataTransfer.files);
+  });
+}
+
+function addLocalImportPanel(parent) {
+  const wrap = document.createElement('div');
+  wrap.id = 'local-import';
+  const grp = document.createElement('div');
+  grp.className = 'grp';
+  grp.textContent = 'On-device files';
+  const drop = document.createElement('div');
+  drop.className = 'imp-drop';
+  drop.id = 'imp-drop';
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.id = 'imp-file';
+  input.multiple = true;
+  input.accept = '.geojson,.json,.kml,.kmz,.gpx,application/geo+json,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz';
+  input.addEventListener('change', () => { importLocalFiles(input.files); input.value = ''; });
+  const hint = document.createElement('div');
+  hint.innerHTML = 'Drop GeoJSON, KML, KMZ or GPX here, or <label for="imp-file" class="imp-browse">choose files</label>.';
+  const note = document.createElement('div');
+  note.className = 'imp-note';
+  note.textContent = 'Files never leave this device. Max 2 MB each, 8 files, 2,500 features (sized for this PC).';
+  drop.append(input, hint, note);
+  const list = document.createElement('div');
+  list.id = 'imp-list';
+  const status = document.createElement('div');
+  status.id = 'imp-status';
+  status.className = 'imp-note';
+  wrap.append(grp, drop, list, status);
+  parent.append(wrap);
+  wireFileDrop(drop);
+  if (typeof map !== 'undefined' && map.getContainer) wireFileDrop(map.getContainer());
+}
+
+function applyVisibility(def) {
+  const on = wanted.get(def.id) !== false;
+  if (def.feed === 'gibs' && gibsState.has(def.id)) {
+    const gb = document.getElementById('gb-' + def.id);
+    if (gb) gb.style.display = on ? '' : 'none';
+    applyGibsMode(def);
+    if (stats[def.id]) stats[def.id].enabled = on;
+    return;
+  }
+  const ids = defLayers.get(def.id) || ['-clusters', '-counts', '-singles', '-single-counts', '-band', '-icons', '-labels'].map((x) => def.id + x);
+  for (const id of ids) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  }
+  const ts = document.getElementById('ts-' + def.id);
+  if (ts) ts.style.display = on ? '' : 'none';
+  const lg = document.getElementById('lg-' + def.id);
+  if (lg) lg.style.display = on ? '' : 'none';
+  if (stats[def.id]) stats[def.id].enabled = on;
+}
+function ensureLoaded(def) {
+  if (loaded.has(def.id)) return Promise.resolve();
+  if (!loading.has(def.id)) {
+    const ct = document.getElementById('ct-' + def.id);
+    if (ct && ['—', '', 'queued'].includes(ct.textContent)) ct.textContent = 'loading…';
+    loading.set(def.id, loadLayer(def)
+      .catch((e) => { stats[def.id] = { error: String(e?.message || e) }; setCount(def, 'unavailable'); })
+      .finally(() => { loading.delete(def.id); applyVisibility(def); }));
+  }
+  return loading.get(def.id);
+}
+function setLayer(def, on) {
+  wanted.set(def.id, on);
+  applyVisibility(def);
+  if (on) return ensureLoaded(def);
+  return Promise.resolve();
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel                                                               */
+/* ------------------------------------------------------------------ */
+const rows = document.getElementById('rows');
+const sub = document.getElementById('panel-sub');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* Warm a layer file in parallel. cache:'no-cache' sends If-None-Match so an
+ * updated hazard file (new ETag) is downloaded immediately; an unchanged file
+ * comes back as 304 with the cached body. The map is only a single in-flight
+ * / first-result slot and is cleared after use so it cannot go stale. */
+const prefetchCache = new Map();
+function prefetchLayerText(url) {
+  if (!prefetchCache.has(url)) {
+    prefetchCache.set(url, fetch(url, { cache: 'no-cache' }).then((r) => r.text()));
+  }
+  return prefetchCache.get(url);
+}
+function warmupBundled(defs) {
+  for (const def of defs) {
+    if (def.live || !manifest.data[def.id]) continue;
+    const url = assetUrl(manifest.data[def.id].file);
+    prefetchLayerText(url);
+    if (def.id === 'local-caregap-hazard' && typeof feeds?.freshAsset === 'function') {
+      feeds.freshAsset('/src/data/local_data/hospitals/global/caregap-hazard-global.geojsonl')
+        .then((live) => { if (live) prefetchLayerText(live); })
+        .catch(() => {});
+    }
+  }
+}
+
+function panelRow(def, parent = rows) {
+  const row = document.createElement('label');
+  row.className = 'row';
+  row.id = 'row-' + def.id;
+  row.dataset.layer = def.id;
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.autocomplete = 'off';
+  cb.checked = !!def.on;
+  cb.dataset.layer = def.id;
+  cb.setAttribute('aria-label', 'Toggle ' + def.name);
+  const sw = document.createElement('span');
+  sw.className = def.live ? 'liveDot' : 'sw';
+  sw.style.background = def.live ? '' : def.color;
+  const nm = document.createElement('span');
+  nm.className = 'nm';
+  nm.textContent = def.name;
+  const ct = document.createElement('span');
+  ct.className = 'ct';
+  ct.id = `ct-${def.id}`;
+  ct.textContent = def.on ? 'queued' : '—';
+  if (def.gold) row.classList.add('gold');
+  row.append(cb, sw, nm, ct);
+  parent.append(row);
+  wanted.set(def.id, !!def.on);
+  cb.addEventListener('change', () => setLayer(def, cb.checked));
+  return row;
+}
+
+/* Fetches start together so Vite is not walked file-by-file. addSource still
+ * happens one bundled dataset at a time with a short pause, so the GPU and
+ * the tile workers are never handed every dataset at the same moment. */
+async function loadDefaultsStaggered(defs) {
+  const wantedDefs = defs.filter((def) => def.on && wanted.get(def.id) !== false);
+  const live = wantedDefs.filter((def) => def.live);
+  const bundled = wantedDefs.filter((def) => !def.live);
+  warmupBundled(bundled);
+  await Promise.all(live.map((def) => ensureLoaded(def)));
+  for (const def of bundled) {
+    await ensureLoaded(def);
+    await sleep(150);
+  }
+  say('default CareGap layers loaded');
+}
+
+/* ---------------- CareGap summary + legend (slim port of caregapPanel.js) */
+const SUMMARY_PATHS = {
+  pop: '/src/data/local_data/hospitals/global/caregap-deserts-global-pop-core-f7fdc24e9ac2.summary.json',
+  hazard: '/src/data/local_data/hospitals/global/caregap-hazard-global.summary.json',
+  traveltime: '/src/data/local_data/hospitals/global/caregap-deserts-global-traveltime.summary.json',
+  overture: '/src/data/local_data/hospitals/global/overture-healthcare-global-overview.summary.json',
+};
+async function readSummary(path) {
+  try {
+    const r = await fetch(path, { cache: 'no-store' });
+    const t = await r.text();
+    return r.ok && t.trimStart().startsWith('{') ? JSON.parse(t) : null;
+  } catch { return null; }
+}
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => (Number.isFinite(Number(n)) && n !== null && n !== '' ? Number(n).toLocaleString() : 'Not reported');
+const hhmm = (d = new Date()) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/* Everything in the gold menu is read live: the model summaries are re-read
+ * every SUMMARY_REFRESH_MIN (no cache), the "Live now" block re-reads the
+ * running layers every LIVE_BLOCK_SEC, and each block carries its own
+ * "updated" time. Nothing here is a typed-in number. */
+const SUMMARY_REFRESH_MIN = 10;
+const LIVE_BLOCK_SEC = 15;
+const HAZARD_LIVE_MIN = 90; // same LIVE/STALE threshold as the Cesium gold menu
+async function buildCaregapPanel(parent) {
+  const box = document.createElement('details');
+  box.id = 'caregap-summary';
+  box.className = 'cg';
+  box.open = true;
+  box.innerHTML = `<summary>Sarbat Da Bhalla · CareGap summary</summary>
+    <div class="cg-legend"><b>Access band</b> (straight-line distance to a documented POI)
+      ${[['served', 'Near documented POI', '<5 km'], ['limited', 'Limited access', '5-10 km'], ['gap', 'Access gap', '10-20 km'], ['desert', 'Access desert', '>=20 km']]
+        .map(([b, l, r]) => `<div><i style="background:${ACCESS_BAND_COLORS[b]}"></i>${l} <span>${r}</span></div>`).join('')}
+      <b>Hazard exposure risk</b> (model estimate)
+      ${[['#ff3b30', 'High'], ['#ff7a00', 'Medium'], ['#ffb300', 'Low'], ['#8bc34a', 'Low, minor source']]
+        .map(([c, l]) => `<div><i style="background:${c}"></i>${l}</div>`).join('')}
+    </div>
+    <div class="cg-h">● Live now <span class="cg-upd" id="cg-live-upd"></span></div>
+    <div class="cg-stats" id="cg-live">waiting for live layers…</div>
+    <div class="cg-stats" id="cg-stats">loading summaries…</div>`;
+  parent.append(box);
+  renderLiveBlock();
+  setInterval(() => { if (!document.hidden) renderLiveBlock(); }, LIVE_BLOCK_SEC * 1000);
+  await renderCaregapStats();
+  setInterval(() => { if (!document.hidden) renderCaregapStats().catch(() => {}); }, SUMMARY_REFRESH_MIN * 60000);
+}
+
+/* "Live now": counts straight from the running layers (stats[]), so they move
+ * with every feed refresh. A layer that is off or failed says so. */
+function renderLiveBlock() {
+  const el = document.getElementById('cg-live');
+  if (!el) return;
+  const row = (id, label) => {
+    const st = stats[id];
+    const m = countMeta.get(id);
+    let v;
+    if (st && st.enabled === false) v = '<span class="cg-off">hidden</span>';
+    else if (m && typeof m.value === 'number') v = `<b>${fmt(m.value)}</b> <span class="cg-upd">${hhmm(new Date(m.at))}</span>`;
+    else if (m && m.value && m.value !== 'queued' && m.value !== '—') v = `<span class="cg-off">${esc(m.value)}</span>`;
+    else if (st) v = `<b>${fmt(st.features)}</b>`;
+    else v = '<span class="cg-off">off</span>';
+    return `<div>${label}: ${v}</div>`;
+  };
+  const out = [
+    row('live-satellites', '🛰️ Satellites tracked (CelesTrak core)'),
+    row('live-starlink', 'Starlink (dense)'),
+    row('caregap-global-satellites', 'Golden-Hour triage sites'),
+    row('live-gurdwaras', 'Gurdwaras in view (langar, OSM)'),
+    row('live-earthquakes', 'Earthquakes, past day (USGS)'),
+    row('live-fires', 'Active fires (FIRMS, sampled)'),
+    row('live-flights', 'Aircraft (OpenSky)'),
+    row('live-cyclones', 'Cyclone centres (NHC)'),
+  ];
+  const per = stats['live-satellites']?.perGroup;
+  if (per && typeof per === 'object') {
+    const parts = Object.entries(per).filter(([, n]) => Number(n) > 0).map(([g, n]) => `${esc(g)} ${fmt(n)}`);
+    if (parts.length) out.push(`<div class="cg-sub">by group: ${parts.join(' · ')}</div>`);
+  }
+  const all = [...LAYERS, ...LIVE];
+  const on = all.filter((d) => stats[d.id] && stats[d.id].enabled !== false).length;
+  out.push(`<div class="cg-sub">${on} of ${all.length} layers on</div>`);
+  el.innerHTML = out.join('');
+  const upd = document.getElementById('cg-live-upd');
+  if (upd) upd.textContent = `updated ${hhmm()} · every ${LIVE_BLOCK_SEC} s`;
+}
+window.__renderLiveBlock = renderLiveBlock;
+
+let lastSummaries = null;
+async function renderCaregapStats() {
+  const [pop, hz, tt, ov] = await Promise.all(Object.values(SUMMARY_PATHS).map(readSummary));
+  lastSummaries = { pop, hz, tt, ov, at: Date.now() };
+  window.__caregapSummaries = lastSummaries;
+  applySummaryNames();
+  const out = [];
+  const nr = 'Not reported';
+  out.push(`<div class="cg-h">CareGap model <span class="cg-upd">read ${hhmm()} · re-read every ${SUMMARY_REFRESH_MIN} min</span></div>`);
+  if (pop) {
+    const pct = Number(pop.pct_pop_in_gap_plus_desert);
+    out.push(`<div>Population in gap + desert: <b>${Number.isFinite(pct) ? pct.toFixed(1) + '%' : nr}</b> of ${fmt(pop.total_pop)} (GHSL model estimate)</div>`);
+    out.push(`<div>Facilities in the access model: ${fmt(pop.facilities)}</div>`);
+  } else out.push(`<div>Population access model: ${nr}</div>`);
+  const med = Number(tt?.motor_min?.median_pop_weighted);
+  out.push(`<div>Pop-weighted median motor travel to care: ${Number.isFinite(med) ? Math.round(med) + ' min (MAP model estimate)' : nr}</div>`);
+  if (ov) out.push(`<div>Overture health POIs: ${fmt(ov.total_rows)} rows, ${fmt(ov.countries)} countries (overview shows ${fmt(ov.overview_points)})</div>`);
+  else out.push(`<div>Overture health POIs: ${nr}</div>`);
+  if (hz) {
+    const gen = Date.parse(hz.generated_at || '');
+    const ageMin = Number.isFinite(gen) ? Math.max(0, Math.round((Date.now() - gen) / 60000)) : null;
+    const age = ageMin === null ? `hazard model time ${nr}`
+      : `${ageMin <= HAZARD_LIVE_MIN ? '<span class="cg-live">● LIVE</span>' : '<span class="cg-stale">⚠ STALE</span>'} · hazard model updated ${ageMin < 120 ? ageMin + ' min' : Math.round(ageMin / 60) + ' h'} ago`;
+    out.push(`<div class="cg-warn">${esc(hz.label || 'EXPOSURE ESTIMATE - not confirmed impact.')}</div>`);
+    out.push(`<div>${age}</div>`);
+    out.push(`<div>Facilities in modelled exposure: ${fmt(hz.counts?.facilities_exposed)} · severity ≥0.35: ${fmt(hz.counts?.facilities_severity_ge_0_35)}</div>`);
+    const areas = (hz.top_areas_025deg || []).slice(0, 5);
+    if (areas.length) {
+      out.push('<div class="cg-h">Top exposed corridors (0.25° cells)</div>');
+      areas.forEach((a, i) => out.push(`<div class="cg-fly" data-lon="${a.cell_lon}" data-lat="${a.cell_lat}">${i + 1}. ${esc(a.main_hazard || 'hazard')} · ${esc(a.iso2 || '—')} · ${fmt(a.facilities)} facilities ›</div>`));
+    }
+    const quakes = (hz.quakes || []).slice(0, 3);
+    if (quakes.length) {
+      out.push('<div class="cg-h">Recent quake zones</div>');
+      quakes.forEach((q) => out.push(`<div class="cg-fly" data-lon="${q.lon}" data-lat="${q.lat}">M${Number(q.mag).toFixed(1)} · ${esc(q.place || '')} · ${fmt(q.facilities)} facilities ›</div>`));
+    }
+  } else out.push(`<div>Hazard exposure model: ${nr}</div>`);
+  // The gold menu's two satellite lists, as in Cesium: the Satellites layer
+  // (CelesTrak core) and the Golden-Hour Triage "Global Satellites" tab.
+  out.push('<div class="cg-h" id="cg-sat-h">🛰️ Satellites (two lists, as in the Cesium gold menu)</div>');
+  out.push(`<div class="cg-sub">1. Satellites - CelesTrak core catalog: <b id="cg-sat-count">${fmt(stats['live-satellites']?.features)}</b> tracked now (stations, visual, GPS, GLONASS, Galileo, GEO; toggle "Satellites &amp; GNSS"). Starlink is a separate dense toggle.</div>`);
+  out.push('<div class="cg-sub">2. Global Satellites - Golden-Hour Triage sites (from the hazard model run, one per country, top 12). Tap a site for the live N2YO overhead sweep:</div>');
+  out.push('<div id="cg-globalsat">loading…</div>');
+  out.push('<div class="cg-note">Records and feeds come from public datasets and live APIs; coverage varies by region and completeness is not reported as a percentage. Map appearance does not verify that a facility is operating, its beds, or safe access.</div>');
+  out.push('<div class="cg-note">Langar - free community meals - is offered by gurdwaras widely across the countries covered, many 24/7, not only at Harmandir Sahib. Turn on \"Gurdwaras - langar\" to see gurdwaras mapped in OpenStreetMap for the area in view; langar times are shown only where OSM records them.</div>');
+  out.push(`<div class="cg-credit">Sarbat Da Bhalla &amp; Global Satellite Intelligence · Done by Guru's Grace<br>Orbital data: CelesTrak (celestrak.org), Dr. T.S. Kelso</div>`);
+  const statsEl = document.getElementById('cg-stats');
+  if (!statsEl) return;
+  statsEl.innerHTML = out.join('');
+  statsEl.querySelectorAll('.cg-fly').forEach((el) => el.addEventListener('click', () => {
+    const lon = Number(el.dataset.lon), lat = Number(el.dataset.lat);
+    if (Number.isFinite(lon) && Number.isFinite(lat)) map.flyTo({ center: [lon, lat], zoom: 9, pitch: 30, duration: 3500, essential: true });
+  }));
+  fillGlobalSatList().catch((e) => { const el = document.getElementById('cg-globalsat'); if (el) el.textContent = 'Global Satellites unavailable: ' + e.message; });
+}
+
+/* Layer names carry no typed-in totals: where a total is known it comes from
+ * the summary just read, otherwise the name stays plain. */
+function applySummaryNames() {
+  const ov = lastSummaries?.ov;
+  const setName = (id, text) => { const el = document.querySelector(`#row-${CSS.escape(id)} .nm`); if (el) el.textContent = text; };
+  const ovDef = LAYERS.find((d) => d.id === 'local-overture-healthcare');
+  if (ovDef) {
+    ovDef.name = Number.isFinite(Number(ov?.countries)) ? `Global health POIs (Overture, ${fmt(ov.countries)} countries)` : 'Global health POIs (Overture)';
+    setName(ovDef.id, ovDef.name);
+  }
+}
+
+/* Golden-Hour "Global Satellites" list. Fly & inspect turns on the same layers
+ * Cesium's Fly & Inspect enables (hazard, fires, perimeters, quakes,
+ * satellites, health sites) and reads /api/n2yo/above for that site. */
+async function fillGlobalSatList() {
+  const host = document.getElementById('cg-globalsat');
+  if (!host) return;
+  const r = await feeds.globalSatellites();
+  window.__globalSatItems = r.items;
+  if (!r.items.length) { host.textContent = 'No triage sites in the current hazard model run.'; return; }
+  host.innerHTML = r.items.map((it, i) => `<div class="cg-gs" data-i="${i}"><span class="cg-fly">#${it.rank} ${esc(it.name)} (${esc(it.iso2)}) · ${esc(it.hazard)} ›</span>
+    <button class="cg-n2yo" data-i="${i}">Overhead now</button><div class="cg-n2yo-out" id="cg-n2yo-${i}"></div></div>`).join('');
+  host.querySelectorAll('.cg-gs .cg-fly').forEach((el) => el.addEventListener('click', async () => {
+    const it = r.items[Number(el.parentElement.dataset.i)];
+    for (const id of ['local-caregap-hazard', 'live-fires', 'live-perimeters', 'live-earthquakes', 'live-satellites', 'local-hospitals', 'local-overture-healthcare', 'caregap-global-satellites']) {
+      const cb = document.querySelector(`#row-${CSS.escape(id)} input`);
+      const def = [...LAYERS, ...LIVE].find((d) => d.id === id);
+      if (cb && def && !cb.checked) { cb.checked = true; setLayer(def, true); }
+    }
+    map.flyTo({ center: [it.lon, it.lat], zoom: 9, pitch: 35, duration: 3500, essential: true });
+  }));
+  host.querySelectorAll('.cg-n2yo').forEach((b) => b.addEventListener('click', async () => {
+    const i = Number(b.dataset.i);
+    const it = r.items[i];
+    const outEl = document.getElementById('cg-n2yo-' + i);
+    outEl.textContent = 'Querying N2YO…';
+    try {
+      outEl.innerHTML = n2yoHtml(await feeds.n2yoAbove(it.lat, it.lon));
+    } catch (e) { outEl.textContent = 'N2YO unavailable: ' + e.message; }
+  }));
+}
+function n2yoHtml(n) {
+  if (!n || n.status !== 'ok') return esc(n?.reason || n?.error || 'N2YO not configured on this server');
+  const lines = [`<div><b>${fmt(n.totalAbove)}</b> objects in the 45° sky cone (${n.fullCatalog ? 'full N2YO catalog' : 'named groups only'}, ${fmt(n.categoryCatalogSize)} documented categories)</div>`];
+  for (const c of n.categories || []) {
+    const names = (c.satellites || []).map((x) => x.name).filter(Boolean).slice(0, 4).join(', ');
+    lines.push(`<div>${esc(c.category)}: ${fmt(c.count)}${names ? ` <span>(${esc(names)})</span>` : ''}</div>`);
+  }
+  lines.push(`<div class="cg-note">Checked ${esc(String(n.checkedAt || '').replace('T', ' ').slice(0, 16))} UTC · N2YO live overhead; an overpass is not imagery of this site.</div>`);
+  return lines.join('');
+}
+window.__n2yoHtml = n2yoHtml;
+
+/* ---------------- Search: coordinates, loaded layers, then places ------- */
+/* 1) "lat, lon" typed directly; 2) names in the layers already loaded (no
+ * network); 3) places near the view through the server's Google proxy (key
+ * stays server-side), falling back to OpenStreetMap Nominatim worldwide. */
+const NAME_KEYS = ['name', 'name_en', 'Name', 'NAME', 'title', 'facility', 'facility_name', 'site', 'label'];
+function searchLoaded(q, limit = 8) {
+  const needle = q.toLowerCase();
+  const hits = [];
+  for (const [id, fc] of loaded) {
+    if (!fc || !Array.isArray(fc.features)) continue;
+    const def = [...LAYERS, ...LIVE].find((d) => d.id === id);
+    for (const f of fc.features) {
+      const p = f.properties || {};
+      let nm = null;
+      for (const k of NAME_KEYS) if (typeof p[k] === 'string' && p[k]) { nm = p[k]; break; }
+      if (!nm || !nm.toLowerCase().includes(needle)) continue;
+      const c = f.geometry?.coordinates;
+      if (!Array.isArray(c) || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) continue;
+      hits.push({ name: nm, sub: def?.name || id, lon: c[0], lat: c[1], zoom: 14 });
+      if (hits.length >= limit) return hits;
+    }
+  }
+  return hits;
+}
+let googlePlacesOff = false; // set after the first refusal: Places is not enabled for this server's key
+async function searchPlaces(q) {
+  const c = map.getCenter();
+  if (!googlePlacesOff) try {
+    const r = await fetch(`/api/google/text-search?${new URLSearchParams({ q, lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), radiusM: 50000 })}`);
+    if (!r.ok) googlePlacesOff = true;
+    if (r.ok) {
+      const j = await r.json();
+      if (j.configured === false) googlePlacesOff = true;
+      const places = (j.places || []).filter((p) => Number.isFinite(p.longitude) && Number.isFinite(p.latitude)).slice(0, 6);
+      if (places.length) return places.map((p) => ({ name: p.name || p.displayName || q, sub: p.address || p.formattedAddress || 'Google Places', lon: p.longitude, lat: p.latitude, zoom: 15 }));
+    }
+  } catch { /* fall through to OSM */ }
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'json', limit: 6 })}`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (Array.isArray(j) ? j : []).map((p) => ({ name: String(p.display_name || q).split(',')[0], sub: `${p.display_name || ''} · OpenStreetMap`, lon: Number(p.lon), lat: Number(p.lat), zoom: p.type === 'country' ? 5 : 13 }))
+      .filter((p) => Number.isFinite(p.lon) && Number.isFinite(p.lat));
+  } catch { return []; }
+}
+let searchMarker = null;
+function goTo(hit) {
+  map.flyTo({ center: [hit.lon, hit.lat], zoom: hit.zoom || 12, duration: 3000, essential: true });
+  try {
+    searchMarker?.remove();
+    searchMarker = new maplibregl.Marker({ color: '#ffd166' }).setLngLat([hit.lon, hit.lat]).addTo(map);
+  } catch { /* marker optional */ }
+  say(`${hit.name} · ${hit.lat.toFixed(4)}, ${hit.lon.toFixed(4)}`);
+}
+function buildSearch(parent) {
+  const wrap = document.createElement('div');
+  wrap.className = 'searchRow';
+  wrap.innerHTML = `<input id="gev-search" type="search" placeholder="Search a place, facility or lat, lon" aria-label="Search the map" autocomplete="off">
+    <div id="gev-search-out" class="searchOut" role="listbox"></div>`;
+  parent.append(wrap);
+  const input = wrap.querySelector('input');
+  const out = wrap.querySelector('#gev-search-out');
+  let seq = 0;
+  const render = (hits, note) => {
+    out.innerHTML = hits.map((h, i) => `<div class="searchHit" data-i="${i}" role="option"><b>${esc(h.name)}</b><span>${esc(h.sub)}</span></div>`).join('') + (note ? `<div class="searchNote">${esc(note)}</div>` : '');
+    out.querySelectorAll('.searchHit').forEach((el) => el.addEventListener('click', () => { goTo(hits[Number(el.dataset.i)]); out.innerHTML = ''; }));
+  };
+  const run = async () => {
+    const q = input.value.trim();
+    const my = ++seq;
+    if (q.length < 2) { out.innerHTML = ''; return; }
+    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) {
+      const lat = Number(m[1]), lon = Number(m[2]);
+      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { render([{ name: `${lat}, ${lon}`, sub: 'coordinates (lat, lon)', lat, lon, zoom: 13 }]); return; }
+    }
+    const local = searchLoaded(q);
+    render(local, 'searching places…');
+    const places = await searchPlaces(q);
+    if (my !== seq) return;
+    const all = [...local, ...places];
+    render(all, all.length ? '' : 'No matches in loaded layers or places.');
+  };
+  let t = 0;
+  input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 450); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { clearTimeout(t); run().then(() => { const first = out.querySelector('.searchHit'); if (first) first.click(); }); }
+    if (e.key === 'Escape') { out.innerHTML = ''; input.blur(); }
+  });
+  window.__search = { run: (q) => { input.value = q; return run(); }, searchLoaded };
+}
+
+map.on('load', async () => {
+  say('loading approved icons…');
+  await Promise.all(Object.entries(manifest.art).map(async ([kind, file]) => {
+    try { const img = await sprite(assetUrl(file)); map.addImage(kind, img, { pixelRatio: iconPixelRatio(img) }); }
+    catch (e) { console.error('icon', kind, e.message); }
+  }));
+  await registerGlyphs();
+
+  sub.textContent = `${Object.keys(manifest.data).length} bundled datasets · live layers · roads from OpenStreetMap · approved 3D icons`;
+
+  buildSearch(rows);
+
+  // 3D mode switch
+  const modeWrap = document.createElement('div');
+  modeWrap.className = 'modeRow';
+  for (const [m, label] of [['auto', 'Auto 3D'], ['3d', '3D always'], ['2d', 'Flat 2D']]) {
+    const b = document.createElement('button');
+    b.className = 'modeBtn' + (m === 'auto' ? ' active' : '');
+    b.dataset.mode = m;
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      mode = m;
+      photorealOn = null; // force re-evaluate
+      applyPhotorealVisibility();
+      for (const x of document.querySelectorAll('.modeBtn')) x.classList.toggle('active', x.dataset.mode === m);
+    });
+    modeWrap.append(b);
+  }
+  rows.append(modeWrap);
+
+  // Directions: click the map for A then B; the same /api/route engine (car | foot | bike, as directions/index.js).
+  let routeMode = false;
+  let routeProfile = 'car';
+  const routePts = [];
+  const routeWrap = document.createElement('div');
+  routeWrap.className = 'modeRow';
+  const routeBtn = document.createElement('button');
+  routeBtn.className = 'modeBtn';
+  routeBtn.id = 'routeBtn';
+  routeBtn.textContent = 'Route: off';
+  routeBtn.addEventListener('click', () => {
+    routeMode = !routeMode;
+    routeBtn.classList.toggle('active', routeMode);
+    routeBtn.textContent = routeMode ? 'Route: click A then B' : 'Route: off';
+    if (!routeMode) { routePts.length = 0; }
+  });
+  routeWrap.append(routeBtn);
+  for (const [p, label] of [['car', 'Drive'], ['foot', 'Walk'], ['bike', 'Bike']]) {
+    const b = document.createElement('button');
+    b.className = 'modeBtn profBtn' + (p === 'car' ? ' active' : '');
+    b.dataset.profile = p;
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      routeProfile = p;
+      for (const x of document.querySelectorAll('.profBtn')) x.classList.toggle('active', x.dataset.profile === p);
+    });
+    routeWrap.append(b);
+  }
+  rows.append(routeWrap);
+  /* /api/route answers { ok, profile, distanceM, durationS, geometry: [[lon,lat],...] }:
+   * geometry is a plain point list, not a GeoJSON object. */
+  const routeCoords = (r) => (Array.isArray(r?.geometry) ? r.geometry
+    : r?.geometry?.coordinates || r?.routes?.[0]?.geometry?.coordinates || []);
+  window.__routeCoords = routeCoords;
+  map.on('click', async (e) => {
+    if (!routeMode) return;
+    routePts.push([e.lngLat.lng, e.lngLat.lat]);
+    if (routePts.length < 2) { say('route: first point set - click the destination'); return; }
+    const [a, b] = routePts.splice(0, 2);
+    try {
+      const r = await feeds.route(a, b, routeProfile);
+      const coords = routeCoords(r).filter((c) => Number.isFinite(c?.[0]) && Number.isFinite(c?.[1]));
+      if (coords.length < 2) throw new Error(r?.error || 'no route returned');
+      const line = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
+        properties: { name: 'Route (' + (r.profile || routeProfile) + ')', distance_km: Math.round((r.distanceM || 0) / 100) / 10, duration_min: Math.round((r.durationS || 0) / 60) } }] };
+      const src = map.getSource('route-line');
+      if (src) src.setData(line);
+      else {
+        map.addSource('route-line', { type: 'geojson', data: line });
+        map.addLayer({ id: 'route-line', type: 'line', source: 'route-line',
+          paint: { 'line-color': '#ffd166', 'line-width': 4, 'line-opacity': 0.92 } });
+      }
+      window.__lastRoutePoints = coords.length;
+      say(`route (${r.profile || routeProfile}): ${(Math.round((r.distanceM || 0) / 100) / 10).toLocaleString()} km · ${Math.round((r.durationS || 0) / 60)} min · ${coords.length} points`);
+    } catch (err) { say('route failed: ' + err.message, true); }
+  });
+
+  map.on('click', (e) => {
+    if (routeMode) return;
+    if (zoomToCluster(e)) return;
+  });
+  // Left-side fire / health-facility panel (Cesium port).
+  installFirePanel(() => routeMode, () => routeProfile);
+
+  map.on('click', (e) => {
+    if (routeMode) return;
+    if (clusterClickConsumed) return;
+    if (wanted.get('live-disaster-eo') !== true) return;
+    if (!loaded.has('live-disaster-eo') && !(feeds.disasterEoList && feeds.disasterEoList())) return;
+    const { lat, lng } = e.lngLat;
+    setNextPassPoint(lat, lng);
+  });
+
+  // CareGap summary + legend sits above the layer list.
+  buildCaregapPanel(rows).catch((e) => console.error('[caregap panel]', e));
+
+  const ALL = [...LAYERS, ...LIVE];
+  /* Imagery overlays (GIBS daily mosaics, weather IR/radar/lightning) are full-globe rasters: they stay a manual tick so "enable every layer" does not paint over the map. */
+  const ALL_DATA = ALL.filter((d) => d.kind !== 'raster');
+  for (const [gid, gname] of GROUPS) {
+    const defs = ALL.filter((d) => d.group === gid);
+    if (!defs.length) continue;
+    const h = document.createElement('div');
+    h.className = 'grp';
+    h.textContent = gname;
+    rows.append(h);
+    for (const def of defs) panelRow(def);
+  }
+
+  const allBtn = document.createElement('button');
+  allBtn.id = 'allbtn';
+  allBtn.textContent = 'Enable every data layer (imagery overlays stay manual)';
+  let allRunning = false;
+  allBtn.addEventListener('click', async () => {
+    if (allRunning) return;
+    allRunning = true;
+    allBtn.disabled = true;
+    let i = 0;
+    for (const def of ALL_DATA) {
+      i++;
+      allBtn.textContent = `Loading ${i}/${ALL_DATA.length}: ${def.name.slice(0, 28)}…`;
+      const cb = document.querySelector(`#row-${CSS.escape(def.id)} input`);
+      if (cb && !cb.checked) { cb.checked = true; }
+      try { await setLayer(def, true); } catch { /* row shows the error */ }
+      await sleep(150); // stagger addSource only
+    }
+    allBtn.textContent = 'All data layers on (tick imagery by hand)';
+    allBtn.disabled = false;
+    allRunning = false;
+    say('every layer is on');
+  });
+  addLocalImportPanel(rows);
+  rows.append(allBtn);
+  const noneBtn = document.createElement('button');
+  noneBtn.id = 'nonebtn';
+  noneBtn.textContent = 'Hide every layer';
+  noneBtn.addEventListener('click', () => {
+    for (const def of ALL) {
+      const cb = document.querySelector(`#row-${CSS.escape(def.id)} input`);
+      if (cb) cb.checked = false;
+      setLayer(def, false);
+    }
+    for (const rec of importLayers) {
+      const cb = document.querySelector(`#row-${CSS.escape(rec.def.id)} input`);
+      if (cb) cb.checked = false;
+      setImportVisibility(rec.def.id, false);
+    }
+  });
+  rows.append(noneBtn);
+  const resetBtn = document.createElement('button');
+  resetBtn.id = 'resetbtn';
+  resetBtn.textContent = 'Back to default layers';
+  resetBtn.style.cssText = 'width:100%;margin-top:6px;padding:6px;background:#16324a;color:#cfe9ff;border:1px solid #2b587c;border-radius:6px;cursor:pointer;font-size:11.5px';
+  resetBtn.addEventListener('click', () => {
+    for (const def of ALL) {
+      const cb = document.querySelector(`#row-${CSS.escape(def.id)} input`);
+      if (cb) cb.checked = !!def.on;
+      setLayer(def, !!def.on);
+    }
+    say('back to the default layers');
+  });
+  rows.append(resetBtn);
+
+  const foot = document.createElement('div');
+  foot.className = 'foot';
+  foot.textContent = `${ALL.length} toggleable layers covering every id of the Cesium catalog; CareGap layers and the feeds CareGap reads start on. Live feeds use the same endpoints as the Cesium app. Roads: © OpenStreetMap via OpenFreeMap. Icons: approved 3D CareGap art. 3D: Google Photorealistic Tiles.`;
+  rows.append(foot);
+  try { build4DScrubber(); } catch (e) { console.error('[4d]', e); }
+  window.__layerDefs = ALL.map((d) => ({ id: d.id, cesium: d.cesium || d.id, name: d.name, group: d.group, defaultOn: !!d.on }));
+
+  // photoreal layer (hidden until the zoom threshold or an explicit mode).
+  // The renderer itself is created lazily by ensurePhotoreal() when the
+  // camera first comes close enough for 3D tiles to be worth loading.
+  try {
+    document.getElementById('photoreal').style.opacity = '0';
+    applyPhotorealVisibility();
+  } catch (e) {
+    console.error('[photoreal]', e);
+  }
+
+  window.__benchReady = true;
+  say('ready — golden globe standing by');
+  /* Light live feeds first (quakes, fires, aircraft, satellites appear within
+   * seconds, as the Cesium app's fresh open does), then the heavy CareGap files. */
+  loadDefaultsStaggered([...LIVE, ...LAYERS]);
+
+  runStartup();
+  /* An Enter click that arrived while the globe was still loading. The
+   * button is disabled by then, so invoke the handler rather than clicking it. */
+  if (pendingEnter) {
+    pendingEnter = false;
+    if (enterHandler) enterHandler(); else coverEnterButton?.click();
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Golden startup: Harmandir Sahib cover -> dawn -> Amritsar            */
+/* ------------------------------------------------------------------ */
+function runStartup() {
+  const skipIntro = /[?&]intro=0/.test(location.search);
+  // `?cover=0` — index.html already showed the launch cover and the visitor
+  // pressed Enter there. Skip the duplicate cover and start the dawn at once.
+  const skipCover = /[?&]cover=0/.test(location.search);
+  // With either skip flag the cover leaves the DOM before anything else runs.
+  // `cover` is then null, so the tail of this function starts the dawn at once
+  // (calling runDawn here would hit its temporal dead zone further down).
+  const skipAny = skipCover || skipIntro;
+  if (skipAny) document.getElementById('gev-intro')?.remove();
+  const cover = skipAny ? null : document.getElementById('gev-intro');
+
+  /* Phase 3 — the actual 3D map opens. */
+  const open3d = () => {
+    document.getElementById('open3d')?.setAttribute('hidden', '');
+    mode = '3d';
+    photorealOn = null;
+    applyPhotorealVisibility();
+    for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('active', b.dataset.mode === '3d');
+    map.flyTo({ center: [AMRITSAR.lon, AMRITSAR.lat], zoom: 11.2, pitch: 58, bearing: 30, duration: 5200, curve: 1.25, essential: true });
+    say('opening the 3D map over Amritsar…');
+    setTimeout(() => say('Amritsar — Harmandir Sahib · golden globe live'), 5400);
+    try { dawn?.dispose(); dawn = null; } catch { /* gone */ }
+  };
+
+  if (skipIntro) { open3d(); return; }
+
+  /* Phase 1 - the exact dawn of globeIntro.js: the light front rising from
+   * Harmandir Sahib over the night earth (Black Marble city lights + clouds),
+   * driven with the original timeline: 700 ms seed, 6600 ms wave, 900 ms fade. */
+  const WAVE_MS = 6600, PRE_MS = 700, FADE_MS = 900, MIN_WAVE_FRAMES = 34;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const easeInOutSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+  const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  const unitFromLngLat = (lngLat) => {
+    const lat = (lngLat.lat * Math.PI) / 180, lon = (lngLat.lng * Math.PI) / 180;
+    return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+  };
+
+  const driveDawn = () => {
+    if (!dawn) return;
+    const t = map._camera?.transform;
+    if (!t) return;
+    // Camera basis in maplibre's unit-sphere globe space (probe: |cameraPosition| ~ 1).
+    const cam = t.cameraPosition;
+    const c = [cam[0], cam[1], cam[2]];
+    const center = map.getCenter();
+    const g = unitFromLngLat(center);
+    const fwd = [g[0] - c[0], g[1] - c[1], g[2] - c[2]];
+    const fl = Math.hypot(...fwd) || 1;
+    fwd[0] /= fl; fwd[1] /= fl; fwd[2] /= fl;
+    const cl = Math.hypot(...c) || 1;
+    const up0 = [c[0] / cl, c[1] / cl, c[2] / cl];
+    const b = (map.getBearing() * Math.PI) / 180;
+    const lam = (center.lng * Math.PI) / 180, phi = (center.lat * Math.PI) / 180;
+    const east = [-Math.sin(lam), Math.cos(lam), 0];
+    const north = [-Math.sin(phi) * Math.cos(lam), -Math.sin(phi) * Math.sin(lam), Math.cos(phi)];
+    const fh = [north[0] * Math.cos(b) + east[0] * Math.sin(b), north[1] * Math.cos(b) + east[1] * Math.sin(b), north[2] * Math.cos(b) + east[2] * Math.sin(b)];
+    let right = [fh[1] * up0[2] - fh[2] * up0[1], fh[2] * up0[0] - fh[0] * up0[2], fh[0] * up0[1] - fh[1] * up0[0]];
+    const rl = Math.hypot(...right) || 1;
+    right = [right[0] / rl, right[1] / rl, right[2] / rl];
+    let up = [right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]];
+    const ul = Math.hypot(...up) || 1;
+    up = [up[0] / ul, up[1] / ul, up[2] / ul];
+    const fov = (t.perspectiveFrustum && t.perspectiveFrustum.fov) || 0.6435;
+    const tanY = Math.tan(fov / 2);
+    const tanX = tanY * (map.getContainer().clientWidth / Math.max(1, map.getContainer().clientHeight));
+    dawn.update({ camPos: c, fwd, right, up, tanX, tanY });
+  };
+
+  const runDawn = () => {
+    if (!dawn) dawn = createDawn(document.getElementById('dawn-gl'), {
+      night: assetUrl(manifest.textures.night),
+      clouds: assetUrl(manifest.textures.clouds),
+      marble: assetUrl(manifest.textures.marble),
+    }, { fov: 36.87 });
+    const u = dawn.uniforms;
+    u.u_dark.value = 1;
+    u.u_front.value = 0;
+    u.u_soft.value = 0.16;
+    u.u_seed.value = 0.25;
+    u.u_clouds.value = 0.9;
+
+    // Startup chrome stays back for the length of the cinematic, as the
+    // original startup styles did (gev-intro-running).
+    for (const id of ['panel', 'hud']) document.getElementById(id)?.style.setProperty('visibility', 'hidden');
+    // Far night globe, held: START = Harmandir longitude, lat 22, as in the original.
+    map.jumpTo({ center: [AMRITSAR.lon, 22], zoom: 2.6, pitch: 0, bearing: 0 });
+    map.getContainer().style.visibility = 'hidden'; // first frame is already night
+
+    const t0 = performance.now();
+    let last = 0;
+    let waveProgress = 0;
+    let waveEndAt = 0;
+    let endFadeStarted = 0;
+
+    const frame = (now) => {
+      if (!dawn) return;
+      /* A slow frame must not stretch the intro: the wave is timeline driven,
+       * so a long frame advances it further instead of being thrown away. */
+      const dt = last ? Math.min(now - last, 900) : 16;
+      last = now;
+      const e = now - t0;
+      driveDawn();
+
+      // Original timeline (globeIntro.js): seed, front, soft, clouds.
+      const pre = clamp01(e / PRE_MS);
+      /* Original globeIntro.js behaviour: a frame may advance the wave by at
+       * most 1/MIN_WAVE_FRAMES, so a struggling GPU still shows at least 34
+       * frames of the light front, and a healthy GPU runs the full 6.6 s. */
+      waveProgress = Math.min(1, waveProgress + Math.min(dt / WAVE_MS, 1 / MIN_WAVE_FRAMES));
+      const w = waveProgress;
+      u.u_seed.value = 0.25 + 0.75 * easeInOutSine(pre) * (1 - easeInOutSine(clamp01((w - 0.05) / 0.25)));
+      u.u_front.value = Math.PI * 1.04 * easeInOutCubic(w);
+      u.u_soft.value = 0.10 + 0.12 * easeInOutSine(w);
+      if (w >= 1 && !waveEndAt) waveEndAt = now;
+      if (waveEndAt) {
+        if (!endFadeStarted) endFadeStarted = now;
+        const endFade = clamp01((now - endFadeStarted) / FADE_MS);
+        u.u_dark.value = 1 - easeInOutSine(endFade);
+        u.u_seed.value *= 1 - easeInOutSine(endFade);
+        if (endFade >= 1) {
+          map.getContainer().style.visibility = '';
+          document.getElementById('dawn-gl').style.opacity = '0';
+          try { dawn.dispose(); } catch { /* gone */ }
+          dawn = null;
+          showCard();
+          return;
+        }
+      }
+      dawn.render();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  };
+
+  /* Phase 2 — the card: More information, then the 3D map opens. */
+  const showCard = () => {
+    for (const id of ['panel', 'hud']) document.getElementById(id)?.style.removeProperty('visibility');
+    const card = document.getElementById('open3d');
+    card?.removeAttribute('hidden');
+    document.getElementById('open3dBtn')?.addEventListener('click', open3d, { once: true });
+    say('the golden dawn has crossed the globe — open the 3D map');
+  };
+
+  /* Phase 0 — the original launch cover. Enter (or clicking the preview
+   * globe) loads status, lifts the cover, and hands over to the dawn. When a
+   * skip flag removed the cover, `cover` is null and the dawn starts here. */
+  if (!cover || !cover.isConnected) { runDawn(); return; }
+  let entered = false;
+  const enter = () => {
+    if (entered) return;
+    entered = true;
+    const status = cover.querySelector('.gev-loading');
+    const button = cover.querySelector('.gev-enter');
+    if (button) { button.disabled = true; button.textContent = 'Preparing live globe...'; }
+    if (status) { status.hidden = false; status.textContent = 'Loading the 3D world and live layers'; }
+    setTimeout(() => {
+      if (status) status.textContent = 'Live globe ready · revealing Harmandir Sahib';
+      cover.classList.add('gev-out');
+      setTimeout(() => { cover.remove(); runDawn(); }, 950);
+    }, 900);
+  };
+  /* From now on a click on Enter goes straight through. */
+  enterHandler = enter;
+  const button = cover.querySelector('.gev-enter');
+  const core = cover.querySelector('.gev-core');
+  // The original cover is pointer-events:none for first paint; the app enables
+  // exactly this once it is wired (launchIntro does the same).
+  if (core) { core.style.pointerEvents = 'auto'; core.style.cursor = 'pointer'; }
+  button?.addEventListener('click', (e) => { e.stopPropagation(); enter(); });
+  core?.addEventListener('click', (e) => { if (e.target?.closest?.('a, button')) return; enter(); });
+}
+/* ------------------------------------------------------------------ */
+/* Left-side detail panel for fires and health facilities - port of   */
+/* the Cesium FIRMS click panel (src/layers/firms/selection.js +        */
+/* src/caregap/healthSitePanel.js). Kept: the reason / thermal class    */
+/* from FRP, FRP + confidence + brightness, satellite + instrument +    */
+/* pass time, coordinates, nearest health facilities with Google Maps   */
+/* driving directions (new tab), route drawn on the map, Copernicus and */
+/* FIRMS links, Copy SitRep. Left out on purpose: invented fallbacks    */
+/* (a default "VIIRS NOAA-20/SNPP" when the record has none, a made-up  */
+/* destination 0.025 deg away when no hospital is known), hard-coded    */
+/* satellite counts and the "80-90% accuracy" claim.                    */
+/* ------------------------------------------------------------------ */
+const FP_HEALTH_IDS = ['local-hospitals', 'local-overture-healthcare', 'local-caregap-hazard'];
+const FP_HEALTH_SRC = {
+  'local-hospitals': 'HDX/OSM health facilities (Nepal)',
+  'local-overture-healthcare': 'Overture health POIs (overview sample)',
+  'local-caregap-hazard': 'CareGap facility hazard model',
+};
+const FP_SAT = { N: 'Suomi NPP', N20: 'NOAA-20 (JPSS-1)', 1: 'NOAA-20 (JPSS-1)', N21: 'NOAA-21 (JPSS-2)', 2: 'NOAA-21 (JPSS-2)',
+  T: 'Terra', A: 'Aqua', Terra: 'Terra', Aqua: 'Aqua' };
+let fpEl = null;
+let fpBody = null;
+let fpGetProfile = () => 'car';
+let fpLast = null;
+const fpE = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fpKm = (la1, lo1, la2, lo2) => {
+  const r = Math.PI / 180;
+  const dLa = (la2 - la1) * r, dLo = (lo2 - lo1) * r;
+  const a = Math.sin(dLa / 2) ** 2 + Math.cos(la1 * r) * Math.cos(la2 * r) * Math.sin(dLo / 2) ** 2;
+  return 6371.0088 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+const fpLL = (lat, lon) => `${Number(lat).toFixed(5)},${Number(lon).toFixed(5)}`;
+const fpGDir = (oLat, oLon, dLat, dLon) => `https://www.google.com/maps/dir/?api=1${oLat == null ? '' : `&origin=${fpLL(oLat, oLon)}`}&destination=${fpLL(dLat, dLon)}&travelmode=driving`;
+const fpLink = (href, label, color = '#34d399') => `<a href="${fpE(href)}" target="_blank" rel="noopener noreferrer" style="border-color:${color}">${label}</a>`;
+function fpAge(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const h = ms / 3600000;
+  return h < 1 ? `${Math.round(ms / 60000)} min` : h < 48 ? `${h.toFixed(1)} h` : `${Math.round(h / 24)} days`;
+}
+function fpRoot() {
+  if (fpEl) return fpEl;
+  const st = document.createElement('style');
+  st.textContent = `#fire-panel{position:fixed;z-index:30;left:10px;top:52px;width:min(350px,calc(100vw - 20px));max-height:calc(100vh - 110px);overflow-y:auto;
+background:rgba(4,12,18,.96);border:1px solid rgba(255,159,67,.55);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55);color:#e8f0f4;font:12px/1.45 system-ui,sans-serif;padding:10px 12px}
+#fire-panel h3{margin:0 46px 4px 0;font-size:14px;color:#fff}
+#fire-panel .fp-lyr{color:#9fb8c6;font-size:11px;margin-bottom:6px}
+#fire-panel .fp-sec{margin:9px 0 4px;font-weight:700;color:#ffd166;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+#fire-panel ul{margin:0;padding:0;list-style:none}
+#fire-panel li{margin:0 0 5px;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+#fire-panel li.why{background:rgba(244,63,94,.12);border-left:3px solid #f43f5e;color:#ffe4e6}
+#fire-panel li.sat{background:rgba(99,102,241,.13);border-left:3px solid #6366f1;color:#e0e7ff}
+#fire-panel li.src{background:rgba(16,185,129,.1);border-left:3px solid #10b981;color:#d1fae5}
+#fire-panel li.hos{background:rgba(56,189,248,.09);border-left:3px solid #38bdf8;color:#e0f2fe}
+#fire-panel .fp-btns{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+#fire-panel .fp-btns a,#fire-panel .fp-btns button{font:600 11px system-ui;padding:4px 8px;border-radius:6px;border:1px solid #34d399;background:rgba(16,185,129,.16);color:#ecfdf5;text-decoration:none;cursor:pointer}
+#fire-panel .fp-x{position:absolute;top:7px;right:8px;font:600 11px system-ui;padding:3px 8px;border-radius:6px;border:1px solid #49616c;background:#182730;color:#dce8ee;cursor:pointer}
+#fire-panel .fp-note{color:#96b4c4;font-size:10.5px;margin-top:6px}
+#fire-panel .fp-status{color:#ffd98a;font-size:11px;margin-top:5px;min-height:1em}`;
+  document.head.append(st);
+  fpEl = document.createElement('section');
+  fpEl.id = 'fire-panel';
+  fpEl.setAttribute('aria-label', 'Selected fire or health facility');
+  fpEl.style.display = 'none';
+  const x = document.createElement('button');
+  x.className = 'fp-x';
+  x.type = 'button';
+  x.textContent = 'Close';
+  x.addEventListener('click', () => { fpEl.style.display = 'none'; });
+  fpBody = document.createElement('div');
+  fpEl.append(x, fpBody);
+  document.body.append(fpEl);
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && fpEl) fpEl.style.display = 'none'; });
+  return fpEl;
+}
+function fpName(p) {
+  let n = p.name ?? p['name:en'] ?? p.facility_name ?? p.facility ?? p.names;
+  if (typeof n === 'string' && n.trim().startsWith('{')) { try { n = JSON.parse(n); } catch { /* keep text */ } }
+  if (n && typeof n === 'object') n = n.primary || n.common?.en || '';
+  return String(n || p.amenity || p.healthcare || 'Health facility (name not reported)');
+}
+function fpKind(p) {
+  const k = p.amenity || p.healthcare || p.category || p.facility_type || p.type || '';
+  return typeof k === 'string' ? k.replace(/_/g, ' ') : '';
+}
+function fpNearest(lat, lon, { limit = 3, maxKm = 250, skipSelf = false } = {}) {
+  const out = [];
+  const lonSpan = 3 / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  for (const id of FP_HEALTH_IDS) {
+    const fc = loaded.get(id);
+    if (!fc || !Array.isArray(fc.features)) continue;
+    for (const f of fc.features) {
+      const c = f.geometry?.coordinates;
+      if (!c) continue;
+      const lo = Number(c[0]), la = Number(c[1]);
+      if (!Number.isFinite(la) || !Number.isFinite(lo)) continue;
+      if (Math.abs(la - lat) > 3 || Math.abs(lo - lon) > lonSpan) continue;
+      const d = fpKm(lat, lon, la, lo);
+      if (d > maxKm || (skipSelf && d < 0.05)) continue;
+      out.push({ d, lat: la, lon: lo, name: fpName(f.properties || {}), kind: fpKind(f.properties || {}), layer: id });
+    }
+  }
+  out.sort((a, b) => a.d - b.d);
+  const res = [];
+  for (const h of out) {
+    if (res.some((r) => fpKm(r.lat, r.lon, h.lat, h.lon) < 0.05)) continue;
+    res.push(h);
+    if (res.length >= limit) break;
+  }
+  return res;
+}
+async function fpRouteOnMap(a, b, statusEl) {
+  const profile = fpGetProfile() || 'car';
+  statusEl.textContent = 'Asking the route engine...';
+  try {
+    const r = await feeds.route(a, b, profile);
+    const pick = window.__routeCoords || ((x) => (Array.isArray(x?.geometry) ? x.geometry : x?.geometry?.coordinates || []));
+    const coords = pick(r).filter((c) => Number.isFinite(c?.[0]) && Number.isFinite(c?.[1]));
+    if (coords.length < 2) throw new Error(r?.error || 'no route returned');
+    const km = Math.round((r.distanceM || 0) / 100) / 10;
+    const min = Math.round((r.durationS || 0) / 60);
+    const line = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
+      properties: { name: 'Route (' + (r.profile || profile) + ')', distance_km: km, duration_min: min } }] };
+    const src = map.getSource('route-line');
+    if (src) src.setData(line);
+    else {
+      map.addSource('route-line', { type: 'geojson', data: line });
+      map.addLayer({ id: 'route-line', type: 'line', source: 'route-line', paint: { 'line-color': '#ffd166', 'line-width': 4, 'line-opacity': 0.92 } });
+    }
+    statusEl.textContent = `Route drawn on the map: ${km.toLocaleString()} km, about ${min} min (${r.profile || profile}, app route engine).`;
+  } catch (e) {
+    statusEl.textContent = 'Route on map failed (' + String(e?.message || e).slice(0, 80) + ') - use the Google Maps button instead.';
+  }
+}
+function fpHospitalBlock(lat, lon, { skipSelf = false, fromLabel = 'here' } = {}) {
+  const wrap = document.createElement('div');
+  const draw = () => {
+    const list = fpNearest(lat, lon, { skipSelf });
+    const have = FP_HEALTH_IDS.filter((id) => loaded.get(id)?.features);
+    const items = list.map((h, i) => `<li class="hos"><b>${fpE(h.name)}</b>${h.kind ? ` <span style="color:#9fb8c6">(${fpE(h.kind)})</span>` : ''}<br>
+      ${h.d.toFixed(1)} km straight line from ${fpE(fromLabel)} - ${fpE(FP_HEALTH_SRC[h.layer] || h.layer)}
+      <div class="fp-btns">${fpLink(fpGDir(lat, lon, h.lat, h.lon), 'Drive there - Google Maps')}
+      <button type="button" data-i="${i}" class="fp-route" style="border-color:#ffd166;background:rgba(255,209,102,.14)">Route on map</button>
+      ${fpLink(`https://www.openstreetmap.org/directions?from=${fpLL(lat, lon)}&to=${fpLL(h.lat, h.lon)}`, 'OSM directions', '#38bdf8')}</div></li>`).join('');
+    const none = have.length
+      ? '<li class="hos">No health facility within 250 km in the map\'s facility data. Use the Google Maps search below.</li>'
+      : '<li class="hos">Health-facility layers are not loaded yet.</li>';
+    wrap.innerHTML = `<div class="fp-sec">Nearest health facilities</div><ul>${items || none}</ul>
+      <div class="fp-btns">${fpLink(`https://www.google.com/maps/search/hospital/@${fpLL(lat, lon)},12z`, 'Search hospitals near here - Google Maps', '#38bdf8')}</div>
+      <div class="fp-status"></div>
+      <div class="fp-note">Nearest = straight-line distance in the facilities this map has loaded (${fpE(have.map((id) => FP_HEALTH_SRC[id]).join(', ') || 'none')}); the Overture layer is an overview sample, so a closer facility may exist - check with the Google Maps search. Operation, capacity and safe access are not verified.</div>`;
+    const status = wrap.querySelector('.fp-status');
+    wrap.querySelectorAll('.fp-route').forEach((btn) => btn.addEventListener('click', () => {
+      const h = list[Number(btn.dataset.i)];
+      if (h) fpRouteOnMap([lon, lat], [h.lon, h.lat], status);
+    }));
+    return have.length;
+  };
+  if (!draw()) {
+    const defs = [...LAYERS, ...LIVE].filter((d) => FP_HEALTH_IDS.includes(d.id) && !loaded.has(d.id));
+    Promise.all(defs.map((d) => ensureLoaded(d).catch(() => {}))).then(() => { if (wrap.isConnected) draw(); });
+  }
+  return wrap;
+}
+/* ---- Verify with Telegraph (testnet) - buys route ETA + forecast via /api/telegraph ---- */
+const TG_SIGNAL = (h) => `https://devnode.telegraphprotocol.com/engine/v1/signal/${encodeURIComponent(h)}`;
+function tgResultText(p) {
+  const r = p.result && typeof p.result === 'object' ? p.result : null;
+  if (!p.ok) return `Not reported (Telegraph: ${p.error || 'no answer'})`;
+  if (p.kind === 'route') {
+    const s = Number(r?.duration);
+    return Number.isFinite(s) ? `Drive time ${Math.round(s / 60)} min (bought route ETA)` : 'Drive time: Not reported (answer had no duration)';
+  }
+  if (!r) return 'Forecast: Not reported (empty answer)';
+  const parts = [];
+  if (r.when) parts.push(String(r.when));
+  if (Number.isFinite(Number(r.temp_max_c))) parts.push(`high ${Math.round(Number(r.temp_max_c))} C`);
+  if (Number.isFinite(Number(r.temp_min_c))) parts.push(`low ${Math.round(Number(r.temp_min_c))} C`);
+  if (Number.isFinite(Number(r.precipitation_probability_pct))) parts.push(`rain chance ${Math.round(Number(r.precipitation_probability_pct))}%`);
+  if (r.condition) parts.push(String(r.condition));
+  return parts.length ? `Forecast: ${parts.join(', ')}` : 'Forecast: Not reported (no forecast fields in answer)';
+}
+function fpTelegraphBlock(lat, lon) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="fp-sec">Verify with Telegraph (testnet)</div>
+    <div class="fp-btns"><button type="button" class="fp-tg" style="border-color:#a78bfa;background:rgba(139,92,246,.18)">Verify with Telegraph</button></div>
+    <div class="fp-status fp-tg-status"></div><ul class="fp-tg-out"></ul>
+    <div class="fp-note">Buys a 24 h forecast at the fire and drive times to the 2 nearest facilities from ranked Telegraph miners (testnet USDC, capped per click and per day). Only rounded coordinates are sent; Telegraph requests are public. A person should confirm before acting.</div>`;
+  const btn = wrap.querySelector('.fp-tg');
+  const status = wrap.querySelector('.fp-tg-status');
+  const out = wrap.querySelector('.fp-tg-out');
+  btn.addEventListener('click', async () => {
+    const near = fpNearest(lat, lon, { limit: 2 });
+    btn.disabled = true;
+    status.textContent = 'Buying intelligence through Telegraph...';
+    out.innerHTML = '';
+    try {
+      const r = await fetch('/api/telegraph/verify-fire', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fire: { lat, lon }, hospitals: near.map((h) => ({ lat: h.lat, lon: h.lon })) }),
+      });
+      let j = null;
+      try { j = await r.json(); } catch { j = null; }
+      if (!r.ok || !j) throw new Error(j?.error || (r.status === 404 ? 'verify service not available on this server' : `HTTP ${r.status}`));
+      const rows = (j.purchases || []).map((p) => {
+        const h = p.kind === 'route' ? near[p.hospitalIndex] : null;
+        const label = p.kind === 'route' ? `Route to ${h ? h.name : 'facility'}` : 'Weather at the fire';
+        const ev = p.ok
+          ? `miner ${fpE(p.miner_id ?? 'Not reported')} - cost ${p.cost_usd != null ? '$' + fpE(p.cost_usd) : 'Not reported'} - ${p.latency_ms} ms<br>receipt: ${p.signal_hash ? `<a href="${fpE(TG_SIGNAL(p.signal_hash))}" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd">${fpE(String(p.signal_hash).slice(0, 18))}...</a>` : 'Not reported'}`
+          : `${fpE(p.intent)} - no charge recorded`;
+        return { p, h, html: `<li class="sat"><b>${fpE(label)}</b><br>${fpE(tgResultText(p))}<br><span style="color:#c7d2fe;font-size:10.5px">${fpE(p.intent)} - ${ev}</span></li>` };
+      });
+      const routed = rows.filter((x) => x.p.kind === 'route' && x.p.ok && Number.isFinite(Number(x.p.result?.duration)) && x.h)
+        .sort((a, b) => Number(a.p.result.duration) - Number(b.p.result.duration));
+      const best = routed[0]
+        ? `<li class="why"><b>Fastest by bought drive time:</b> ${fpE(routed[0].h.name)} - ${Math.round(Number(routed[0].p.result.duration) / 60)} min ${fpLink(fpGDir(lat, lon, routed[0].h.lat, routed[0].h.lon), 'Drive there - Google Maps')}</li>`
+        : '';
+      out.innerHTML = best + rows.map((x) => x.html).join('');
+      status.textContent = `${fpE(j.network || 'Telegraph testnet')} - spent this click $${fpE(j.spent_this_click_usd)} - today $${fpE(j.spent_today_usd)} of $${fpE(j.caps_usd?.daily)} cap - wallet ${fpE(String(j.address || '').slice(0, 10))}...`;
+    } catch (e) {
+      status.textContent = `Not reported (Telegraph: ${String(e?.message || e).slice(0, 120)})`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  return wrap;
+}
+function fpFireInfo(p) {
+  const tok = String(p.name || '').split(/\s+/);
+  const clean = (v) => (v && v !== 'undefined' && v !== 'null' && v !== 'FRP' ? v : '');
+  const satRaw = String(p.satellite ?? clean(tok[0]) ?? '');
+  const instRaw = String(p.instrument ?? clean(tok[1]) ?? '').toUpperCase();
+  const sat = satRaw ? (FP_SAT[satRaw] ? `${FP_SAT[satRaw]} (${satRaw})` : satRaw) : 'Not reported';
+  const pixel = instRaw.startsWith('VIIRS') ? '375 m pixel' : instRaw.startsWith('MODIS') ? '1 km pixel' : 'pixel size not reported';
+  const frp = Number(p.frp);
+  const cs = String(p.confidence ?? '').trim().toLowerCase();
+  const cn = Number(cs);
+  const conf = !cs ? 'Not reported' : cs === 'l' || cs === 'low' ? 'low' : cs === 'n' || cs === 'nominal' ? 'nominal'
+    : cs === 'h' || cs === 'high' ? 'high' : Number.isFinite(cn) ? `${cn}% (${cn >= 80 ? 'high' : cn >= 30 ? 'nominal' : 'low'})` : cs;
+  const m = String(p.acq || '').trim().match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,4})$/);
+  let acq = String(p.acq || '').trim() || 'Not reported';
+  let acqMs = NaN;
+  if (m) {
+    const t = m[2].padStart(4, '0');
+    acq = `${m[1]} ${t.slice(0, 2)}:${t.slice(2)} UTC`;
+    acqMs = Date.parse(`${m[1]}T${t.slice(0, 2)}:${t.slice(2)}:00Z`);
+  }
+  const dn = String(p.daynight || '').toUpperCase();
+  return { sat, inst: instRaw || 'Not reported', pixel, frp, conf, acq, acqMs, pass: dn === 'D' ? 'daytime pass' : dn === 'N' ? 'night-time pass' : 'day/night not reported',
+    bt: Number(p.brightness), version: p.version };
+}
+function showFirePanel(p, lat, lon) {
+  const el = fpRoot();
+  const f = fpFireInfo(p);
+  const frpTxt = Number.isFinite(f.frp) ? `${f.frp.toFixed(1)} MW` : 'Not reported';
+  const cls = !Number.isFinite(f.frp) ? 'FRP not reported, so no intensity class.'
+    : f.frp >= 45 ? 'High FRP (45 MW or more): intense burning - typical of an uncontained wildfire or a large biomass/crown fire.'
+      : f.frp >= 12 ? 'Medium FRP (12-45 MW): typical of brush fires, crop/stubble burning or a partly contained wildfire.'
+        : 'Low FRP (under 12 MW): a small or cooler heat source - e.g. a contained ground burn, gas flare or industrial/kiln heat.';
+  const age = Number.isFinite(f.acqMs) ? ` (${fpAge(Date.now() - f.acqMs)} ago)` : '';
+  fpLast = { kind: 'fire', lat, lon, title: `Active fire - FRP ${frpTxt}`, lines: [] };
+  const lines = [
+    ['why', `Why it is shown: the satellite's thermal-infrared channels saw this ${f.pixel} much hotter than its surroundings (a thermal anomaly), and NASA's active-fire algorithm classed it as fire.`],
+    ['why', `Intensity: ${cls} FIRMS does not say what is burning - the type is a guide from FRP only.`],
+    ['why', `Fire Radiative Power: ${frpTxt} - confidence: ${f.conf}${Number.isFinite(f.bt) ? ` - brightness temperature: ${Math.round(f.bt)} K` : ''}`],
+    ['sat', `Satellite: ${f.sat} - instrument: ${f.inst} (${f.pixel})`],
+    ['sat', `Acquired: ${f.acq}${age} - ${f.pass}`],
+    ['src', `Data: NASA FIRMS active fires (near real time) via this app's /api/firms${f.version ? ` - product version ${f.version}` : ''}. The map samples points for display when there are very many.`],
+    ['', `Location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`],
+  ];
+  fpLast.lines = lines.map((l) => l[1]);
+  fpBody.innerHTML = `<h3>Active fire - ${fpE(frpTxt)} (${fpE(f.conf)} confidence)</h3><div class="fp-lyr">Active fires - NASA FIRMS</div>
+    <div class="fp-sec">What it is and where the data came from</div>
+    <ul>${lines.map(([c, t]) => `<li${c ? ` class="${c}"` : ''}>${fpE(t)}</li>`).join('')}</ul>
+    <div class="fp-btns">${fpLink(`https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@${Number(lon).toFixed(4)},${Number(lat).toFixed(4)},11z`, 'Open in NASA FIRMS map', '#f97316')}
+    ${fpLink(`https://browser.dataspace.copernicus.eu/?zoom=13&lat=${Number(lat).toFixed(5)}&lng=${Number(lon).toFixed(5)}`, 'Sentinel imagery - Copernicus', '#818cf8')}
+    <button type="button" class="fp-sitrep" style="border-color:#2dd4bf;background:rgba(20,184,166,.16)">Copy SitRep</button></div>`;
+  fpBody.append(fpHospitalBlock(lat, lon, { fromLabel: 'the fire' }));
+  fpBody.append(fpTelegraphBlock(lat, lon));
+  fpWireSitrep();
+  el.style.display = 'block';
+  el.scrollTop = 0;
+}
+function showFacilityPanel(props, layerId, lat, lon) {
+  const el = fpRoot();
+  let card = null;
+  try { card = window.__poiCards?.cardFor?.(props, layerId) || null; } catch { card = null; }
+  const title = card?.title || fpName(props);
+  const lines = Array.isArray(card?.lines) ? card.lines : [];
+  fpLast = { kind: 'facility', lat, lon, title, lines: [...lines, `Location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`] };
+  fpBody.innerHTML = `<h3>${fpE(title)}</h3><div class="fp-lyr">${fpE(card?.layerName || FP_HEALTH_SRC[layerId] || layerId)}</div>
+    <ul>${fpLast.lines.map((t) => `<li${/^(Source|Record source|Dataset)/.test(t) ? ' class="src"' : ''}>${fpE(t)}</li>`).join('')}</ul>
+    <div class="fp-btns">${fpLink(fpGDir(null, null, lat, lon), 'Drive here - Google Maps')}
+    ${fpLink(`https://www.openstreetmap.org/directions?to=${fpLL(lat, lon)}`, 'OSM directions', '#38bdf8')}
+    <button type="button" class="fp-sitrep" style="border-color:#2dd4bf;background:rgba(20,184,166,.16)">Copy SitRep</button></div>`;
+  fpBody.append(fpHospitalBlock(lat, lon, { skipSelf: true, fromLabel: 'this facility' }));
+  fpWireSitrep();
+  el.style.display = 'block';
+  el.scrollTop = 0;
+}
+function fpWireSitrep() {
+  const b = fpBody.querySelector('.fp-sitrep');
+  if (!b || !fpLast) return;
+  b.addEventListener('click', async () => {
+    const near = fpNearest(fpLast.lat, fpLast.lon, { skipSelf: fpLast.kind === 'facility', limit: 1 })[0];
+    const text = [
+      `=== SITREP - Sarbat Da Bhalla (Guru's Grace) ===`,
+      `${fpLast.title}`,
+      `Time of report (UTC): ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
+      `Coordinates: ${fpLL(fpLast.lat, fpLast.lon)}`,
+      ...fpLast.lines.map((l) => ` - ${l}`),
+      near ? `Nearest facility in map data: ${near.name} (${near.d.toFixed(1)} km straight line)` : 'Nearest facility in map data: none within 250 km',
+      near ? `Google Maps route: ${fpGDir(fpLast.lat, fpLast.lon, near.lat, near.lon)}` : `Google Maps: https://www.google.com/maps/search/hospital/@${fpLL(fpLast.lat, fpLast.lon)},12z`,
+      'Facility operation, capacity and safe access are not verified by this map.',
+    ].join('\n');
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Clipboard blocked'; }
+    setTimeout(() => { b.textContent = 'Copy SitRep'; }, 2000);
+  });
+}
+function installFirePanel(isRouteMode, getProfile) {
+  if (typeof getProfile === 'function') fpGetProfile = getProfile;
+  const mine = new Set();
+  for (const id of ['live-fires', ...FP_HEALTH_IDS]) for (const s of ['-icons', '-singles', '-band']) mine.add(id + s);
+  map.on('click', (e) => {
+    if (isRouteMode() || clusterClickConsumed) return;
+    const visible = (map.getStyle()?.layers || [])
+      .filter((l) => (l.layout?.visibility ?? 'visible') !== 'none' && (/-(icons|clusters|singles|band)$/.test(l.id) || pickLayers.has(l.id)))
+      .map((l) => l.id);
+    if (!visible.some((id) => mine.has(id))) return;
+    const pad = 6;
+    let hits = [];
+    try { hits = map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: visible }); } catch { return; }
+    const hit = hits[0];
+    if (!hit || !mine.has(hit.layer.id) || hit.properties?.point_count != null) return;
+    const c = hit.geometry?.type === 'Point' ? hit.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat];
+    const lid = hit.layer.id.replace(/-(icons|singles|band)$/, '');
+    try {
+      if (lid === 'live-fires') showFirePanel(hit.properties || {}, Number(c[1]), Number(c[0]));
+      else showFacilityPanel(hit.properties || {}, lid, Number(c[1]), Number(c[0]));
+      window.__firePanelLast = fpLast;
+      setTimeout(() => window.__poiCards?.close?.(), 0);
+    } catch (err) { console.error('[fire panel]', err); }
+  });
+}

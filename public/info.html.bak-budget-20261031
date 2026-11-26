@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <title>Sri Harmandir Sahib &amp; the Gurdwaras of the World &middot; God's Eye View</title>
+    <style>
+      :root { --gold:#ffd98f; --gold-soft:rgba(255,214,140,.72); --ink:#ece2cf; --bg:#07080b; --line:rgba(255,206,120,.16); }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--bg); color: var(--ink); }
+      body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.68; -webkit-font-smoothing: antialiased; }
+      .hero { position: relative; min-height: 34vh; display: flex; align-items: flex-end;
+        background-image: url('/golden-temple.jpg'); background-size: cover; background-position: center 42%; }
+      .hero::after { content: ''; position: absolute; inset: 0;
+        background: linear-gradient(180deg, rgba(5,7,10,.25) 0%, rgba(5,7,10,.6) 50%, rgba(7,8,11,.98) 100%); }
+      .hero-inner { position: relative; z-index: 2; width: 100%; max-width: 900px; margin: 0 auto; padding: 0 24px 26px; }
+      .eyebrow { font: 600 11px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: 3.4px;
+        text-transform: uppercase; color: var(--gold-soft); margin-bottom: 12px; }
+      h1 { margin: 0 0 6px; font-size: clamp(28px, 5vw, 42px); line-height: 1.15; color: var(--gold); font-weight: 600;
+        text-shadow: 0 2px 30px rgba(0,0,0,.6); }
+      .dek { margin: 0; font-size: clamp(15px, 2vw, 17px); color: rgba(236,226,207,.9); max-width: 680px; }
+      main { max-width: 900px; margin: 0 auto; padding: 4px 24px 90px; }
+      section { margin: 40px 0 0; }
+      h2 { margin: 0 0 12px; font: 600 13px/1.3 system-ui, sans-serif; letter-spacing: 2.4px; text-transform: uppercase; color: var(--gold); }
+      h3 { margin: 22px 0 6px; font-size: 19px; color: #ffe7bd; font-weight: 600; }
+      p, li { font-size: 16.5px; }
+      p { margin: 0 0 14px; }
+      ul { margin: 0 0 14px; padding-left: 22px; }
+      a { color: var(--gold); text-decoration: none; border-bottom: 1px solid rgba(255,217,143,.35); }
+      a:hover { border-bottom-color: var(--gold); }
+      sup a { border: 0; font: 600 10.5px/1 system-ui, sans-serif; }
+      .ui { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      .note { font: 400 12.5px/1.6 system-ui, sans-serif; color: rgba(236,226,207,.6); }
+      /* ---- counts ---- */
+      .counts { margin-top: 26px; padding: 22px 22px 16px; border-radius: 16px;
+        background: linear-gradient(180deg, rgba(255,196,95,.10), rgba(255,196,95,.03));
+        border: 1px solid rgba(255,206,120,.30); box-shadow: 0 0 40px rgba(255,190,90,.08) inset; }
+      .counts h2 { font-size: 15px; margin-bottom: 4px; }
+      .total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 6px 0 4px; }
+      .total .big { font: 700 clamp(40px, 7vw, 58px)/1 system-ui, sans-serif; color: #ffe2a6; text-shadow: 0 0 26px rgba(255,190,90,.45); }
+      .total .lbl { font: 400 15px/1.4 system-ui, sans-serif; color: #ffe9c4; }
+      .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 8px; font: 400 13px/1 system-ui, sans-serif; }
+      .tools input { flex: 1 1 200px; padding: 9px 12px; border-radius: 9px; border: 1px solid rgba(255,206,120,.35);
+        background: rgba(0,0,0,.35); color: var(--ink); font: inherit; }
+      .tools button { padding: 9px 12px; border-radius: 9px; border: 1px solid rgba(255,206,120,.35);
+        background: rgba(255,196,95,.10); color: #ffe6b0; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; }
+      .tools button.on { background: rgba(255,196,95,.28); }
+      table { width: 100%; border-collapse: collapse; font: 400 14px/1.35 system-ui, sans-serif; }
+      th { text-align: left; font-weight: 600; font-size: 11.5px; letter-spacing: 1.2px; text-transform: uppercase;
+        color: var(--gold-soft); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+      td { padding: 6px 8px; border-bottom: 1px solid rgba(255,206,120,.07); vertical-align: middle; }
+      td.n { text-align: right; font-variant-numeric: tabular-nums; color: #ffe6b0; font-weight: 600; width: 64px; }
+      td.r { color: rgba(236,226,207,.5); width: 34px; font-variant-numeric: tabular-nums; }
+      td.iso { color: rgba(236,226,207,.5); width: 52px; font-size: 12px; }
+      td.bar { width: 42%; }
+      td.src { width: 58px; font-size: 12px; white-space: nowrap; }
+      .barfill { height: 10px; border-radius: 6px; min-width: 3px;
+        background: linear-gradient(90deg, rgba(255,190,90,.55), #ffd98f); box-shadow: 0 0 10px rgba(255,190,90,.35); }
+      tbody tr { cursor: pointer; }
+      tbody tr:hover td { background: rgba(255,196,95,.08); }
+      tbody tr:focus-visible { outline: 1px solid var(--gold); }
+      .fly { font-size: 11px; color: var(--gold-soft); white-space: nowrap; }
+      .tablewrap { max-height: 520px; overflow: auto; border-radius: 10px; }
+      .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px;
+        background: rgba(20,16,8,.92); border: 1px solid rgba(255,206,120,.4); color: #ffe6b0; font: 500 13px/1.3 system-ui, sans-serif;
+        opacity: 0; transition: opacity .25s; pointer-events: none; }
+      .toast.show { opacity: 1; }
+      .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 18px 0 6px; }
+      .fact { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,196,95,.04); }
+      .fact b { display: block; font: 700 20px/1.2 system-ui, sans-serif; color: #ffe2a6; }
+      .fact span { font: 400 12.5px/1.4 system-ui, sans-serif; color: rgba(236,226,207,.75); }
+      .sources li { font: 400 13.5px/1.6 system-ui, sans-serif; }
+      .back { display: inline-block; margin-top: 40px; padding: 11px 18px; border-radius: 10px; border: 1px solid rgba(255,206,120,.45);
+        background: rgba(255,196,95,.12); font: 600 12px/1 system-ui, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; }
+      footer { border-top: 1px solid var(--line); margin-top: 50px; padding-top: 16px; font: 400 12px/1.7 system-ui, sans-serif; color: rgba(236,226,207,.5); }
+      @media (max-width: 560px) { td.iso, th.iso { display: none; } td.bar { width: 34%; } }
+      @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <header class="hero">
+      <div class="hero-inner">
+        <div class="eyebrow">God's Eye View &middot; CareGap</div>
+        <h1>Sri Harmandir Sahib</h1>
+        <p class="dek">Sri Darbar Sahib, the Golden Temple, Amritsar &mdash; and the gurdwaras of the world.</p>
+      </div>
+    </header>
+
+    <main>
+      <!-- ======================= COUNTS (primary) ======================= -->
+      <section class="counts" id="counts" aria-labelledby="counts-h">
+        <h2 id="counts-h">Gurdwaras by country</h2>
+        <div class="total ui">
+          <span class="big" id="total">&hellip;</span>
+          <span class="lbl" id="total-lbl">gurdwaras mapped in OpenStreetMap</span>
+        </div>
+        <p class="note" id="asof">
+          Counts are places tagged <code>amenity=place_of_worship</code> + <code>religion=sikh</code> that volunteers have
+          mapped in OpenStreetMap. They are <b>not official totals</b>: coverage is uneven, and many gurdwaras &mdash;
+          especially in India &mdash; are not mapped yet.
+        </p>
+        <div class="tools">
+          <input id="filter" type="search" placeholder="Filter countries&hellip;" aria-label="Filter countries" />
+          <button type="button" data-sort="count" class="on">Sort by count</button>
+          <button type="button" data-sort="country">Sort A&ndash;Z</button>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>#</th><th>Country</th><th class="iso">ISO3</th><th>Mapped</th><th></th><th>Source</th></tr></thead>
+            <tbody id="rows"><tr><td colspan="6" class="note">Loading&hellip;</td></tr></tbody>
+          </table>
+        </div>
+        <p class="note" style="margin-top:10px">
+          Click a country to fly the globe there (in an open God's Eye View tab, or a new one).
+          Data: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL),
+          queried through <a href="https://qlever.dev/osm-planet" target="_blank" rel="noopener">QLever OSM-planet</a>;
+          countries assigned with <a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/" target="_blank" rel="noopener">Natural Earth</a> boundaries.
+          Cross-check: <a href="https://taginfo.openstreetmap.org/tags/religion=sikh" target="_blank" rel="noopener">taginfo</a>.
+          Raw data: <a href="/data/gurudwaras_by_country.json" target="_blank" rel="noopener">gurudwaras_by_country.json</a>.
+        </p>
+        <p class="note">
+          <b>Official figures:</b> no government or SGPC census of gurdwaras per country was found that could be cited,
+          so none are shown here. Commonly quoted worldwide estimates are not used because their sources could not be verified.
+        </p>
+      </section>
+
+      <!-- ======================= KEY FACTS ======================= -->
+      <div class="facts">
+        <div class="fact"><b>1581&ndash;1604</b><span>Built under Guru Arjan Dev Ji; Adi Granth installed 1604<sup><a href="#s-wiki">[1]</a></sup></span></div>
+        <div class="fact"><b>100,000</b><span>free meals a day at the langar<sup><a href="#s-bbc">[5]</a></sup></span></div>
+        <div class="fact"><b>Open to all</b><span>Four doors, no entry fee; complex open day and night<sup><a href="#s-visit">[7]</a></sup></span></div>
+        <div class="fact"><b>&#8377;1,487.41 cr</b><span>SGPC budget 2026&ndash;27 (all SGPC gurdwaras and institutions)<sup><a href="#s-budget26">[9]</a></sup></span></div>
+      </div>
+
+      <!-- ======================= HISTORY ======================= -->
+      <section id="history">
+        <h2>History</h2>
+        <p>
+          The holy tank (Amrit Sarovar) was planned under Guru Amar Das Ji and dug under Guru Ram Das Ji, the fourth Guru,
+          with Baba Buddha Ji supervising; the SGPC dates the work on the tank and the new town (Ramdaspur, later Amritsar)
+          to 1570&ndash;1577.<sup><a href="#s-sgpc">[2]</a></sup>
+        </p>
+        <p>
+          <b>Guru Arjan Dev Ji</b>, the fifth Guru, conceived a central place of worship and designed the building himself.
+          Construction began in <b>1581</b> and the first brick shrine was complete by <b>1589</b>.<sup><a href="#s-wiki">[1]</a></sup>
+          The SGPC records that the foundation was laid in December 1588 by the Sufi saint Hazrat Mian Mir of Lahore;<sup><a href="#s-sgpc">[2]</a></sup>
+          other Sikh sources say Guru Arjan Dev Ji laid it himself, and historians regard the Mian Mir account as unproven.<sup><a href="#s-wiki">[1]</a></sup>
+        </p>
+        <p>
+          In <b>1604</b> (16 August, per most accounts) Guru Arjan Dev Ji installed the newly compiled <b>Adi Granth</b> in the
+          Harmandir Sahib and appointed Baba Buddha Ji as its first granthi.<sup><a href="#s-wiki">[1]</a><a href="#s-sgpc">[2]</a></sup>
+        </p>
+        <p>
+          The shrine was attacked and destroyed several times in the 18th century, including by Ahmad Shah Durrani in 1757 and 1762,
+          and rebuilt each time by the Sikhs; the present sanctum, causeway and Darshani Deori were completed in 1776 and the walkway
+          around the pool in 1784. Maharaja Ranjit Singh rebuilt it in marble and copper in 1809 and overlaid the sanctum with gold leaf
+          in 1830 &mdash; hence the name &ldquo;Golden Temple&rdquo;.<sup><a href="#s-wiki">[1]</a></sup>
+          The Shiromani Gurdwara Parbandhak Committee (SGPC) has managed it since the Gurdwara Reform movement of the 1920s.<sup><a href="#s-wiki">[1]</a></sup>
+          The complex, and especially the Akal Takht, was heavily damaged in the army&rsquo;s Operation Blue Star in June 1984 and later rebuilt.<sup><a href="#s-wiki">[1]</a></sup>
+        </p>
+      </section>
+
+      <!-- ======================= ARCHITECTURE ======================= -->
+      <section id="architecture">
+        <h2>Architecture</h2>
+        <p>
+          Unlike temples raised on a high plinth, the Harmandir Sahib was built <b>lower than its surroundings</b>, so every visitor
+          steps down to enter, and it has <b>a door on each of its four sides</b>, open to people of every caste, creed, sex and
+          religion.<sup><a href="#s-sgpc">[2]</a></sup>
+        </p>
+        <ul>
+          <li>The shrine stands on a 67&nbsp;ft square platform in the middle of the pool; the building itself is 40.5&nbsp;ft square.<sup><a href="#s-sgpc">[2]</a></sup></li>
+          <li>It is reached by a causeway 202&nbsp;ft long and 21&nbsp;ft wide, through the Darshani Deori archway.<sup><a href="#s-sgpc">[2]</a></sup></li>
+          <li>Three storeys, crowned by a low fluted dome with lotus-petal motifs and a kalash.<sup><a href="#s-sgpc">[2]</a></sup></li>
+          <li>The style blends Indo-Islamic (Mughal) and Hindu Rajput elements; the upper storeys are covered in gilded copper, with marble inlay (pietra dura), mirror work and murals inside.<sup><a href="#s-wiki">[1]</a></sup></li>
+        </ul>
+      </section>
+
+      <!-- ======================= SAROVAR ======================= -->
+      <section id="sarovar">
+        <h2>The Sarovar</h2>
+        <p>
+          The <b>Amrit Sarovar</b> (&ldquo;pool of nectar&rdquo;), which gave Amritsar its name, surrounds the shrine. It is roughly
+          150&nbsp;m on each side and about 5&nbsp;m deep, ringed by a marble walkway (parikrama) that pilgrims walk clockwise.
+          It has been fed since 1866 by a channel from the Upper Bari Doab canal, and volunteers drain and clean it periodically
+          as kar seva.<sup><a href="#s-wiki">[1]</a></sup>
+        </p>
+      </section>
+
+      <!-- ======================= LANGAR ======================= -->
+      <section id="langar">
+        <h2>Langar &mdash; the free kitchen</h2>
+        <p>
+          The Guru Ram Das Langar serves a free vegetarian meal to anyone, of any faith or background. Everyone sits together on
+          the floor in rows (pangat) and the food is cooked and served by volunteers. The BBC reported in 2023 that it serves
+          <b>about 100,000 people a day</b>, seven days a week, with meals available around the clock.<sup><a href="#s-bbc">[5]</a></sup>
+        </p>
+      </section>
+
+      <!-- ======================= AKAL TAKHT ======================= -->
+      <section id="akal-takht">
+        <h2>Akal Takht</h2>
+        <p>
+          Facing the sanctum across the causeway stands the <b>Akal Takht</b> (&ldquo;Throne of the Timeless&rdquo;), founded by
+          Guru Hargobind Ji after the martyrdom of his father, Guru Arjan Dev Ji, in 1606. It is the chief of the five Takhts,
+          the seats of authority in Sikhism, and issues edicts (hukamnamas) to the Sikh community. The Guru Granth Sahib is carried
+          there in a palanquin each night (sukhasan) and brought back to the sanctum at dawn (prakash).
+          Destroyed in 1984, it was rebuilt by the Sikh community in 1999.<sup><a href="#s-wiki">[1]</a><a href="#s-akal">[3]</a></sup>
+        </p>
+      </section>
+
+      <!-- ======================= VISITING ======================= -->
+      <section id="visiting">
+        <h2>Visiting</h2>
+        <ul>
+          <li><b>Where:</b> Sri Darbar Sahib complex, Amritsar, Punjab 143006, India &mdash; 31.6200&deg;&nbsp;N, 74.8764&deg;&nbsp;E.
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Golden+Temple+Amritsar" target="_blank" rel="noopener">Google Maps</a> &middot;
+            <a href="https://www.openstreetmap.org/?mlat=31.6200&amp;mlon=74.8764#map=17/31.6200/74.8764" target="_blank" rel="noopener">OpenStreetMap</a></li>
+          <li><b>Hours:</b> the complex is open 24 hours a day and entry is free.<sup><a href="#s-visit">[7]</a></sup>
+            The Guru Granth Sahib is in the sanctum for about 20 hours a day;<sup><a href="#s-wiki">[1]</a></sup>
+            India&rsquo;s tourism ministry lists temple timings of 4:00&nbsp;am&ndash;10:00&nbsp;pm.<sup><a href="#s-ii">[6]</a></sup></li>
+          <li><b>Head covering:</b> required for everyone, men and women, before entering the complex.<sup><a href="#s-visit">[7]</a><a href="#s-tribune-rules">[8]</a></sup></li>
+          <li><b>Dress and conduct:</b> remove shoes at the shoe deposits, wash hands and feet, dress modestly (avoid short clothes), speak softly.
+            Tobacco, alcohol and other intoxicants are prohibited, and photography or filming inside needs permission.<sup><a href="#s-tribune-rules">[8]</a></sup></li>
+          <li><b>Contact (SGPC):</b> Teja Singh Samundri Hall, Sri Darbar Sahib Complex, Amritsar &mdash; +91-183-2553956.<sup><a href="#s-sgpc">[2]</a></sup></li>
+        </ul>
+      </section>
+
+      <!-- ======================= FUNDING ======================= -->
+      <section id="funding">
+        <h2>Offerings, donations and funding</h2>
+        <p>
+          The Golden Temple is run by the <b>SGPC</b>, which also runs other gurdwaras and educational and medical institutions.<sup><a href="#s-budget25">[11]</a></sup>
+          Devotees&rsquo; offerings and donations at the gurdwaras are a major part of its income.<sup><a href="#s-offer">[12]</a></sup> The figures below are for the SGPC as a whole, not the Golden Temple alone.
+        </p>
+        <ul>
+          <li><b>Budget 2026&ndash;27:</b> &#8377;1,487.41 crore, passed on 28 March 2026 &mdash; up 7.28% on the previous year &mdash;
+            including &#8377;1,127.34 crore for gurdwaras, &#8377;120 crore for the Dharam Prachar (religious outreach) committee and
+            &#8377;33 crore for new sarais (pilgrim inns) near the Golden Temple.<sup><a href="#s-budget26">[9]</a><a href="#s-budget26b">[10]</a></sup></li>
+          <li><b>Budget 2025&ndash;26:</b> &#8377;1,386.47 crore, including &#8377;1,062 crore for gurdwaras.<sup><a href="#s-budget25">[11]</a></sup></li>
+          <li><b>Offerings received 2025&ndash;26:</b> according to the SGPC, cash offerings and donations totalled &#8377;632 crore.<sup><a href="#s-offer">[12]</a></sup></li>
+        </ul>
+        <p class="note">1 crore = 10 million rupees. Budgets are estimates passed by the SGPC general house; actual spending can differ.</p>
+      </section>
+
+      <!-- ======================= HERITAGE ======================= -->
+      <section id="heritage">
+        <h2>World Heritage status</h2>
+        <p>
+          &ldquo;Sri Harimandir Sahib, Amritsar, Punjab&rdquo; was placed on India&rsquo;s UNESCO World Heritage <b>Tentative List</b>
+          on 5 January 2004 (ref. 1858).<sup><a href="#s-unesco">[4]</a></sup> A nomination was withdrawn by India in May 2005 before
+          the World Heritage Committee examined it, so the site is not inscribed.<sup><a href="#s-unesco2">[13]</a></sup>
+        </p>
+      </section>
+
+      <!-- ======================= ORGS ======================= -->
+      <section id="seva">
+        <h2>Seva organisations</h2>
+        <p>
+          Sikh relief and langar organisations include
+          <a href="https://www.khalsaaid.org" target="_blank" rel="noopener">Khalsa Aid International</a>,
+          <a href="https://unitedsikhs.org" target="_blank" rel="noopener">UNITED SIKHS</a>,
+          <a href="https://sikhrelief.org" target="_blank" rel="noopener">Sikh Relief</a>,
+          <a href="https://nishkamswat.co.uk" target="_blank" rel="noopener">Nishkam SWAT</a> and the
+          Midland Langar Seva Society &mdash; see their own sites for what they do.
+        </p>
+      </section>
+
+      <!-- ======================= SOURCES ======================= -->
+      <section id="sources" class="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s-wiki"><a href="https://en.wikipedia.org/wiki/Golden_Temple" target="_blank" rel="noopener">Wikipedia &mdash; Golden Temple</a> (and the scholarly works it cites)</li>
+          <li id="s-sgpc"><a href="https://sgpc.net/sri-harmandir-sahib/" target="_blank" rel="noopener">SGPC (official) &mdash; Sri Harmandir Sahib</a></li>
+          <li id="s-akal"><a href="https://en.wikipedia.org/wiki/Akal_Takht" target="_blank" rel="noopener">Wikipedia &mdash; Akal Takht</a></li>
+          <li id="s-unesco"><a href="https://whc.unesco.org/en/tentativelists/1858/" target="_blank" rel="noopener">UNESCO Tentative List &mdash; Sri Harimandir Sahib, Amritsar, Punjab</a></li>
+          <li id="s-bbc"><a href="https://www.bbc.com/travel/article/20230612-amritsar-the-indian-city-where-no-one-goes-hungry" target="_blank" rel="noopener">BBC Travel (13 June 2023) &mdash; Amritsar: The Indian city where no one goes hungry</a></li>
+          <li id="s-ii"><a href="https://www.incredibleindia.gov.in/en/punjab/amritsar/sri-harmandir-sahib-golden-temple" target="_blank" rel="noopener">Incredible India (Ministry of Tourism) &mdash; The Golden Temple</a></li>
+          <li id="s-visit"><a href="https://www.goldentempleamritsar.org/darbar-sahib/golden-temple/visitor-facts/" target="_blank" rel="noopener">goldentempleamritsar.org &mdash; Visitor facts</a> (independent visitor guide)</li>
+          <li id="s-tribune-rules"><a href="https://www.tribuneindia.com/news/amritsar/at-golden-temple-entrance-big-digital-screen-to-guide-visitors-on-dos-donts-511592/" target="_blank" rel="noopener">The Tribune &mdash; Golden Temple entrance screen on dos and don&rsquo;ts</a></li>
+          <li id="s-budget26"><a href="https://www.tribuneindia.com/news/punjab/sgpc-approves-rs-1487-41-crore-budget-for-2026-27/" target="_blank" rel="noopener">The Tribune (28 Mar 2026) &mdash; SGPC approves &#8377;1,487.41 crore budget for 2026&ndash;27</a></li>
+          <li id="s-budget26b"><a href="https://indianexpress.com/article/cities/chandigarh/sgpc-budget-2026-27-golden-temple-sarais-kartarpur-corridor-ai-resolution-10607145/" target="_blank" rel="noopener">The Indian Express (29 Mar 2026) &mdash; SGPC passes &#8377;1,487.41 crore budget</a></li>
+          <li id="s-budget25"><a href="https://sgpc.net/sgpc-passes-budget-of-rs-1386-47-crore-for-financial-year-2025-26/" target="_blank" rel="noopener">SGPC (official) &mdash; Budget of &#8377;1,386.47 crore for 2025&ndash;26</a></li>
+          <li id="s-offer"><a href="https://www.tribuneindia.com/news/in-depth/sgpc-has-a-safe-mechanism-in-place-to-manage-offerings-at-sikh-shrines/" target="_blank" rel="noopener">The Tribune (12 Jul 2026) &mdash; SGPC&rsquo;s mechanism to manage offerings</a></li>
+          <li id="s-unesco2"><a href="https://whc.unesco.org/en/decisions/465/" target="_blank" rel="noopener">UNESCO decision 29 COM 8B.3 &mdash; nominations withdrawn (2005)</a></li>
+        </ol>
+      </section>
+
+      <a class="back" href="/#intro=0">&larr; Back to the globe</a> <span style="opacity:.75;font-size:13px">&nbsp;&middot;&nbsp; More: <a href="/disaster.html">Disasters</a> &middot; <a href="/health.html">Medicines &amp; lung health</a></span>
+      <footer id="foot">Gurdwara counts &copy; OpenStreetMap contributors (ODbL). Page facts are taken only from the linked sources.</footer>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="/info.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,906 @@
+{
+  "generatedAt": "2026-10-14T08:11:51.999Z",
+  "context": {
+    "url": "http://127.0.0.1:4173",
+    "machine": {
+      "hostname": "APEXAPE-BVQP7NG",
+      "platform": "win32",
+      "release": "10.0.26200",
+      "arch": "x64",
+      "cpuModel": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx  ",
+      "logicalCpuCount": 8,
+      "totalMemoryGiB": 17.9
+    },
+    "browser": {
+      "version": "Chrome/155.0.8059.40",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36",
+      "webglVendor": "Google Inc. (AMD)",
+      "webglRenderer": "ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    "viewport": {
+      "width": 1440,
+      "height": 900,
+      "dpr": 1
+    },
+    "gpuMode": "hardware",
+    "chromeExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "chromeArgs": [
+      "--no-sandbox"
+    ],
+    "sampleMs": 5000,
+    "captureMode": "dev-server"
+  },
+  "scenes": [
+    {
+      "scene": "caregap-austin",
+      "status": "ok",
+      "reason": null,
+      "layerActivations": [
+        {
+          "layerId": "local-hospitals",
+          "toggleResult": {
+            "enabled": false
+          },
+          "state": {
+            "enabled": false,
+            "initialized": true,
+            "stats": {
+              "count": 7301,
+              "lastUpdate": 1791965562914,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 307,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 201115,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": [
+            {
+              "scope": "dataSource",
+              "name": "Global network context (city aggregates)",
+              "entities": 7,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Nepal + selected SSA access-gap cells",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Care gap India (Overture facilities)",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Global modeled dam-downstream exposure",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "NPL facility network context",
+              "entities": 300,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Global population-weighted access-gap cells",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Global travel-time gap model",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Global modeled facility hazard exposure",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            },
+            {
+              "scope": "dataSource",
+              "name": "Global health POI overview (sampled)",
+              "entities": 0,
+              "labelGraphics": 0,
+              "shownLabelGraphics": 0,
+              "nonemptyLabelText": 0,
+              "emptyLabelText": 0,
+              "labelGroups": {}
+            }
+          ]
+        },
+        {
+          "layerId": "local-caregap",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 23036,
+              "lastUpdate": 1791965564253,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-pop",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 33551,
+              "lastUpdate": 1791965565698,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-traveltime",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 33553,
+              "lastUpdate": 1791965566037,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-dam-downstream",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 12000,
+              "lastUpdate": 1791965563419,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-netctx",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 3660,
+              "lastUpdate": 1791965560857,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-fac-netctx",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 16157,
+              "lastUpdate": 1791965564586,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-overture-healthcare",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 38238,
+              "lastUpdate": 1791965566138,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-hazard",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 25000,
+              "lastUpdate": 1791965565727,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        },
+        {
+          "layerId": "local-caregap-ind-overture",
+          "toggleResult": {
+            "enabled": true
+          },
+          "state": {
+            "enabled": true,
+            "initialized": true,
+            "stats": {
+              "count": 16218,
+              "lastUpdate": 1791965563841,
+              "error": null,
+              "loading": false
+            }
+          },
+          "delta": {
+            "entities": 0,
+            "labelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "shownLabelGraphics": 0,
+            "primitiveLabels": 0,
+            "primitiveBillboards": 0,
+            "primitivePoints": 0
+          },
+          "collectionsAdded": []
+        }
+      ],
+      "entityInventory": {
+        "totals": {
+          "entities": 310,
+          "labelGraphics": 0,
+          "shownLabelGraphics": 0,
+          "nonemptyLabelText": 0,
+          "emptyLabelText": 0,
+          "primitiveLabels": 0,
+          "primitiveBillboards": 201115,
+          "primitivePoints": 0,
+          "scenePrimitives": 201154
+        },
+        "collections": [
+          {
+            "scope": "viewer",
+            "name": "viewer.entities",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "gev-annotations",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "gev-draw-preview",
+            "entities": 1,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "gev-recent-imagery-box-preview",
+            "entities": 2,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global network context (city aggregates)",
+            "entities": 7,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Nepal + selected SSA access-gap cells",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Care gap India (Overture facilities)",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global modeled dam-downstream exposure",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "NPL facility network context",
+            "entities": 300,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global population-weighted access-gap cells",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global travel-time gap model",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global modeled facility hazard exposure",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global health POI overview (sampled)",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          }
+        ],
+        "primitiveTypes": {
+          "Cesium3DTileset": 1,
+          "PrimitiveCollection": 14,
+          "EntityCluster": 13,
+          "PolylineCollection": 1,
+          "Polyline": 1,
+          "BillboardCollection": 9,
+          "Billboard": 201115
+        }
+      },
+      "canvasInventory": [
+        {
+          "id": "(anonymous-canvas)",
+          "width": 1440,
+          "height": 900,
+          "cssWidth": 1440,
+          "cssHeight": 900,
+          "display": "inline",
+          "opacity": "1",
+          "zIndex": "auto"
+        },
+        {
+          "id": "(anonymous-canvas)",
+          "width": 300,
+          "height": 150,
+          "cssWidth": 0,
+          "cssHeight": 0,
+          "display": "block",
+          "opacity": "1",
+          "zIndex": "auto"
+        },
+        {
+          "id": "(anonymous-canvas)",
+          "width": 300,
+          "height": 150,
+          "cssWidth": 0,
+          "cssHeight": 0,
+          "display": "block",
+          "opacity": "1",
+          "zIndex": "auto"
+        },
+        {
+          "id": "world-overlay-detection-surface",
+          "width": 1440,
+          "height": 900,
+          "cssWidth": 1440,
+          "cssHeight": 900,
+          "display": "block",
+          "opacity": "1",
+          "zIndex": "5"
+        },
+        {
+          "id": "scope-mask",
+          "width": 1440,
+          "height": 900,
+          "cssWidth": 1440,
+          "cssHeight": 900,
+          "display": "block",
+          "opacity": "1",
+          "zIndex": "1"
+        },
+        {
+          "id": "world-overlay-canvas",
+          "width": 1440,
+          "height": 900,
+          "cssWidth": 1440,
+          "cssHeight": 900,
+          "display": "block",
+          "opacity": "1",
+          "zIndex": "auto"
+        },
+        {
+          "id": "cctv-video",
+          "width": 300,
+          "height": 150,
+          "cssWidth": 0,
+          "cssHeight": 0,
+          "display": "none",
+          "opacity": "1",
+          "zIndex": "auto"
+        },
+        {
+          "id": "cockpit-cloud-effects",
+          "width": 300,
+          "height": 150,
+          "cssWidth": 0,
+          "cssHeight": 0,
+          "display": "none",
+          "opacity": "0",
+          "zIndex": "7"
+        }
+      ],
+      "samples": {
+        "motion": {
+          "requestedDurationMs": 5000,
+          "actualDurationMs": 5010.1,
+          "frameTime": {
+            "samples": 297,
+            "meanMs": 16.779,
+            "p50Ms": 16.7,
+            "p95Ms": 16.9,
+            "p99Ms": 17,
+            "maxMs": 33.4
+          },
+          "canvases": [],
+          "detectionDiagnostics": {
+            "profile": "DENSE",
+            "densityPct": 75,
+            "allocationStrategy": "ELASTIC",
+            "viewScale": "regional",
+            "candidateCount": 0,
+            "observationCount": 0,
+            "visibleCount": 0,
+            "bracketPresentationOpacity": 1,
+            "labelBudget": 0,
+            "labelsByLayer": {},
+            "labeledKeys": [],
+            "solveRevision": 0,
+            "demandByLayer": {},
+            "cohortByLayer": {},
+            "cohortCount": 0,
+            "placementBuildCount": 0,
+            "selectedCount": 0,
+            "fadingCount": 0,
+            "didSolve": false,
+            "frameTotalMs": 0.699999988079071,
+            "paintMs": 0.699999988079071,
+            "solveMs": 0,
+            "throttleSkipCount": 0,
+            "lastSourceChangeReason": "layer-visibility",
+            "calloutRects": []
+          },
+          "exposedCounts": {
+            "cctvOwnedEntries": null,
+            "cctvEntryLimit": null,
+            "firmsSourceObjects": null,
+            "vesselSourceObjects": null
+          }
+        },
+        "rest": {
+          "requestedDurationMs": 5000,
+          "actualDurationMs": 5006.5,
+          "frameTime": {
+            "samples": 297,
+            "meanMs": 16.835,
+            "p50Ms": 16.7,
+            "p95Ms": 16.9,
+            "p99Ms": 17.5,
+            "maxMs": 50.3
+          },
+          "canvases": [],
+          "detectionDiagnostics": {
+            "profile": "DENSE",
+            "densityPct": 75,
+            "allocationStrategy": "ELASTIC",
+            "viewScale": "regional",
+            "candidateCount": 0,
+            "observationCount": 0,
+            "visibleCount": 0,
+            "bracketPresentationOpacity": 1,
+            "labelBudget": 0,
+            "labelsByLayer": {},
+            "labeledKeys": [],
+            "solveRevision": 0,
+            "demandByLayer": {},
+            "cohortByLayer": {},
+            "cohortCount": 0,
+            "placementBuildCount": 0,
+            "selectedCount": 0,
+            "fadingCount": 0,
+            "didSolve": false,
+            "frameTotalMs": 0.699999988079071,
+            "paintMs": 0.699999988079071,
+            "solveMs": 0,
+            "throttleSkipCount": 0,
+            "lastSourceChangeReason": "layer-visibility",
+            "calloutRects": []
+          },
+          "exposedCounts": {
+            "cctvOwnedEntries": null,
+            "cctvEntryLimit": null,
+            "firmsSourceObjects": null,
+            "vesselSourceObjects": null
+          }
+        }
+      },
+      "screenshots": [
+        "docs\\performance\\screenshots-2026-10-14\\caregap-austin-before-motion.png",
+        "docs\\performance\\screenshots-2026-10-14\\caregap-austin-after-motion.png"
+      ],
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        },
+        {
+          "type": "error",
+          "text": "An error occurred while rendering.  Rendering has stopped.\nReferenceError: _bulkPoints is not defined\nReferenceError: _bulkPoints is not defined\n    at sampleLocalGroundHeight (http://127.0.0.1:4173/src/data/localGeojsonCore.js?t=1791965496290:2085:3)\n    at updateLocalStemGeometry (http://127.0.0.1:4173/src/data/localGeojsonCore.js?t=1791965496290:2140:5)\n    at http://127.0.0.1:4173/src/data/localGeojsonCore.js?t=1791965496290:1927:15\n    at Event.raiseEvent (http://127.0.0.1:4173/node_modules/.vite/deps/cesium.js?v=adba38bd:18393:16)\n    at Scene4.render (http://127.0.0.1:4173/node_modules/.vite/deps/cesium.js?v=adba38bd:239546:21)\n    at CesiumWidget.render (http://127.0.0.1:4173/node_modules/.vite/deps/cesium.js?v=adba38bd:242805:17)\n    at render2 (http://127.0.0.1:4173/node_modules/.vite/deps/cesium.js?v=adba38bd:242058:20)"
+        }
+      ],
+      "entityInventoryAfter": {
+        "totals": {
+          "entities": 310,
+          "labelGraphics": 0,
+          "shownLabelGraphics": 0,
+          "nonemptyLabelText": 0,
+          "emptyLabelText": 0,
+          "primitiveLabels": 0,
+          "primitiveBillboards": 201115,
+          "primitivePoints": 0,
+          "scenePrimitives": 201154
+        },
+        "collections": [
+          {
+            "scope": "viewer",
+            "name": "viewer.entities",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "gev-annotations",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "gev-draw-preview",
+            "entities": 1,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "gev-recent-imagery-box-preview",
+            "entities": 2,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global network context (city aggregates)",
+            "entities": 7,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Nepal + selected SSA access-gap cells",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Care gap India (Overture facilities)",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global modeled dam-downstream exposure",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "NPL facility network context",
+            "entities": 300,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global population-weighted access-gap cells",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global travel-time gap model",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global modeled facility hazard exposure",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          },
+          {
+            "scope": "dataSource",
+            "name": "Global health POI overview (sampled)",
+            "entities": 0,
+            "labelGraphics": 0,
+            "shownLabelGraphics": 0,
+            "nonemptyLabelText": 0,
+            "emptyLabelText": 0,
+            "labelGroups": {}
+          }
+        ],
+        "primitiveTypes": {
+          "Cesium3DTileset": 1,
+          "PrimitiveCollection": 14,
+          "EntityCluster": 13,
+          "PolylineCollection": 1,
+          "Polyline": 1,
+          "BillboardCollection": 9,
+          "Billboard": 201115
+        }
+      }
+    }
+  ],
+  "summary": {
+    "ok": 1,
+    "skipped": 0,
+    "errors": 0
+  }
+}

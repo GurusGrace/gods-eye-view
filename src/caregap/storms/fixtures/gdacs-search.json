@@ -1,0 +1,7 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","geometry":{"type":"Point","coordinates":[90.0,22.0]},"properties":{"eventtype":"TC","eventid":900001,"episodeid":7,"name":"Fixture Cyclone","alertlevel":"Orange","iscurrent":"true","iso3":"","fromdate":"2026-10-09T00:00:00","todate":"2026-10-11T06:00:00","affectedcountries":[{"iso3":"BGD"}]}},
+{"type":"Feature","geometry":{"type":"Point","coordinates":[85.0,27.0]},"properties":{"eventtype":"FL","eventid":900002,"episodeid":2,"name":"Flood in Fixture","alertlevel":"Green","iscurrent":"true","iso3":"NPL","fromdate":"2026-10-08T01:00:00","todate":"2026-10-12T01:00:00","affectedcountries":[{"iso3":"NPL"}]}},
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.0,10.0]},"properties":{"eventtype":"FL","eventid":900003,"episodeid":1,"alertlevel":"Red","iscurrent":"false","iso3":"NGA","fromdate":"2026-09-01T01:00:00","todate":"2026-09-03T01:00:00"}},
+{"type":"Feature","geometry":{"type":"Point","coordinates":[0,0]},"properties":{"eventtype":"EQ","eventid":900004,"episodeid":1,"alertlevel":"Red","iscurrent":"true"}},
+{"type":"Feature","geometry":{"type":"Point","coordinates":[90.0,22.0]},"properties":{"eventtype":"TC","eventid":900001,"episodeid":6,"alertlevel":"Orange","iscurrent":"true"}}
+]}

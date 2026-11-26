@@ -1,0 +1,249 @@
+{
+  "audited_at_utc": "2026-10-14T07:15:17.040270+00:00",
+  "mode": "offline_read_only_no_dataset_download_no_activation",
+  "peru_overlap_exact_reproduction": true,
+  "peru_overlap": {
+    "candidate": "renipress-2026-09.geojsonl",
+    "baseline": "facilities_global_consolidated.parquet",
+    "baseline_scope": "existing broad Peru Overture Places subset; 2 source feeds",
+    "baseline_mapped_rows": 38129,
+    "candidate_mapped_rows": 22947,
+    "nearest_baseline_within_m": {
+      "50": 15603,
+      "100": 18038,
+      "250": 20296,
+      "500": 21249
+    },
+    "same_normalized_name_as_nearest_within_m": {
+      "50": 5636,
+      "100": 5708,
+      "250": 5756,
+      "500": 5774
+    },
+    "nearest_distance_median": 17.0,
+    "nearest_distance_p90": 323.8,
+    "nearest_distance_p95": 1599.7,
+    "direct_renipress_id_join": "not available; existing baseline contains no RENIPRESS source code field",
+    "interpretation": "Proximity and same-name counts are candidate-review indicators only; no rows were deduplicated or removed.",
+    "state": "human_review_required_not_merged"
+  },
+  "mapped_status_counts": {
+    "authorized_in_registry": 19970,
+    "not_authorized_in_registry": 2953,
+    "unknown_registry_state": 24
+  },
+  "unknown_status_rows": [
+    {
+      "source_id": "00002832",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00011008",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00018137",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00028544",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00005205",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00009045",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00015947",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00002813",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00018581",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00016596",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00024041",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00026054",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00027246",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00008333",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00027066",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00002708",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00029750",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00028626",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00030823",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00031690",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00032427",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00033817",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00036104",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    },
+    {
+      "source_id": "00036356",
+      "registry_status": "CIERRE TEMPORAL DE PARTE",
+      "source_date": "2026-09-30",
+      "disposition": "hold_unknown_registry_state",
+      "reason": "Source label differs from crosswalk legal label CIERRE TEMPORAL A SOLICITUD DE PARTE; no publisher equivalence confirmed",
+      "next_action": "Obtain publisher status definition; retain original label and identifier"
+    }
+  ],
+  "raw_ambiguous_rows": 29,
+  "raw_ambiguous_ids_not_mapped": [
+    "00021661",
+    "00017502",
+    "00019980",
+    "00031877",
+    "00035688"
+  ],
+  "source_sha256": {
+    "data/global/registries/raw/PER/RENIPRESS_30-09-2026.csv": "89040c55e9c53398465975171fb348109fd11b787d238970161a243115070823",
+    "data/global/registries/raw/PER/Diccionario_de_datos_RENIPRESS.pdf": "730f2fa2ac1510a6fd5f38471ed05b97cd0a8262f446e5f5f2dad7280b8e6bab",
+    "data/global/registries/staged/PER/RENIPRESS_2026-09/renipress-2026-09.geojsonl": "af3198124b5f1b60689b5fdeb2a3074213642a54b4244aaa49e8519e166f94d0",
+    "data/global/registries/staged/PER/RENIPRESS_2026-09/summary.json": "fcf1f21428ddf97b81629261cdfcf22c00700fcc9e5baa1aa79c6bea1aea10a6",
+    "data/global/registries/staged/PER/RENIPRESS_2026-09/overlap-audit.json": "597c4a7a2d365ba2aa152c69c9fa4f7d62769f5cd96ba5fa4d9d008c57a52172",
+    "data/global/registries/source-watch/latest.json": "02710ed444c58cbaf314ed7a24a25d4e7208c6962afe45801335cde4e3372a6d",
+    "data/global/registries/candidate-watch/latest.json": "8bf0ce26824986cbb3743d4d1740e04300ca82fd525c4e0485c7ad9fbd45ab9d",
+    "data/global/facilities_global_consolidated.parquet": "f7fdc24e9ac20efbdee3c9e77b4d105c46de5f3e69e79489404b9787924675b0",
+    "data/global/registries/audit_per_renipress_overlap.py": "c4788a63b4bbe9e19b1cdfc51990c39e3e0fdd5302b32efc63686372d869c4eb"
+  },
+  "input_hashes_unchanged_after_audit": true
+}

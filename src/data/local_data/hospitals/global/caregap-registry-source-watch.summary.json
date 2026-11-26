@@ -1,0 +1,71 @@
+{
+  "schema": "caregap-source-metadata-watch/1",
+  "checked_at_utc": "2026-11-01T09:00:02.016635Z",
+  "mode": "metadata_only_no_dataset_download",
+  "baseline_files_changed": false,
+  "sources": {
+    "OVERTURE": {
+      "state": "newer_release_available",
+      "pinned_release": "2026-09-23.1",
+      "publisher_latest_release": "2026-10-21.0",
+      "metadata_url": "https://stac.overturemaps.org/catalog.json",
+      "action": "review release/schema and build a separate candidate; do not replace baseline"
+    },
+    "PER": {
+      "state": "newer_release_available",
+      "pinned_snapshot_date": "2026-09-30",
+      "publisher_latest_snapshot_date": "2026-10-30",
+      "resource_id": "9df4b2de-6417-41f2-900d-c70a07e46fa5",
+      "resource_url": "https://www.datosabiertos.gob.pe/sites/default/files/RENIPRESS_30-10-2026.csv",
+      "catalog_metadata_modified": "Vie, 10/30/2026 - 10:09",
+      "license_id": null,
+      "license_title": "http://opendefinition.org/licenses/odc-by/",
+      "action": "download to a new dated candidate and validate"
+    },
+    "CHL": {
+      "state": "newer_release_available",
+      "pinned_snapshot_date": "2026-09-10",
+      "publisher_latest_snapshot_date": "2026-10-28",
+      "resource_id": "2c44d782-3365-44e3-aefb-2c8b8363a1bc",
+      "resource_url": "https://datos.gob.cl/dataset/3bf4cf7c-f638-4735-9a01-f65faae4beca/resource/2c44d782-3365-44e3-aefb-2c8b8363a1bc/download/establecimientos_20261028.csv",
+      "resource_last_modified": "2026-10-28T11:48:19.005881",
+      "catalog_metadata_modified": "2026-10-28T11:48:19.029979",
+      "license_id": "cc-zero",
+      "license_title": "Creative Commons CCZero",
+      "downloaded_sha256": null,
+      "pinned_sha256": "244426f9201ecfaa4f8dc964d3ee7479a65eef565c37b9ddf05d22cac31343a6",
+      "content_hash_matches_pinned": null,
+      "action": "download to a new dated candidate and validate"
+    },
+    "URY": {
+      "state": "newer_release_available",
+      "pinned_snapshot_date": "2026-09-29",
+      "publisher_latest_snapshot_date": "2026-10-29",
+      "resource_id": "814596ba-c820-4d19-84dd-55f3f4de61ef",
+      "resource_url": "https://catalogodatos.gub.uy/dataset/221eb86a-e895-4eec-8e88-b01e36ca7c13/resource/814596ba-c820-4d19-84dd-55f3f4de61ef/download/unidades_asistenciales_2026-10-29.csv",
+      "catalog_metadata_modified": "2026-10-29T15:36:27.331132",
+      "license_id": "odc-uy",
+      "license_title": "Licencia de DAG de Uruguay",
+      "action": "download to a new dated candidate and validate"
+    },
+    "BRA": {
+      "state": "newer_release_available",
+      "pinned_snapshot_date": "2025-06",
+      "publisher_resource_updated_date": "2026-10-31",
+      "resource_last_modified_raw": "2026-10-31T03:50:54.165321",
+      "catalog_metadata_modified": "2026-10-31T06:50:59.467166",
+      "dataset_resource_id": "78b91d79-bb6d-43ad-bda5-f015e3575a84",
+      "dataset_resource_url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/CNES/cnes_estabelecimentos_csv.zip",
+      "dataset_license_id": "cc-by",
+      "dataset_license_title": "Creative Commons Atribuição",
+      "dataset_license_url": "http://www.opendefinition.org/licenses/cc-by",
+      "portal_footer_license": "Creative Commons Atribuição-SemDerivações 3.0",
+      "license_conflict": true,
+      "schema_verified": false,
+      "action": "review schema, coordinates, source vintage and conflicting license before downloading or staging",
+      "metadata_url": "https://dadosabertos.saude.gov.br/dataset/cnes-cadastro-nacional-de-estabelecimentos-de-saude"
+    }
+  },
+  "unavailable_sources": [],
+  "state": "success"
+}

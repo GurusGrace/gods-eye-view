@@ -1,0 +1,5 @@
+69:      { id: 'local-hospitals', name: 'Health Facilities', source: 'HDX/OSM' },
+70:      { id: 'local-caregap', name: 'Care Gaps', source: 'CareGap' },
+72:        id: 'local-caregap-pop',
+101:    assert.equal(lines.length, count);
+175:  assert.equal(instances[1].viewer.dataSources.length, 1);

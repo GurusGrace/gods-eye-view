@@ -1,0 +1,72 @@
+{
+  "created": "2026-10-12T10:52:01",
+  "cell_deg": 0.05,
+  "facilities": 1573781,
+  "facility_profile": "core",
+  "facility_source_sha256": "f7fdc24e9ac20efbdee3c9e77b4d105c46de5f3e69e79489404b9787924675b0",
+  "facility_source_path": "D:\\Tools\\repos\\gods-eye-view\\data\\global\\facilities_global_consolidated.parquet",
+  "cells_with_pop": 2703378,
+  "total_pop": 8191987082,
+  "pop_by_band": {
+    "served": 6422781186,
+    "limited": 752886842,
+    "gap": 532813162,
+    "desert": 483505892
+  },
+  "cells_by_band": {
+    "served": 581511,
+    "limited": 516765,
+    "gap": 615763,
+    "desert": 989339
+  },
+  "pct_pop_in_gap_plus_desert": 12.406,
+  "median_dist_km_pop_weighted": 1.7506035496091015,
+  "thresholds_km": {
+    "served": "<5",
+    "limited": "5-10",
+    "gap": "10-20",
+    "desert": ">=20"
+  },
+  "population_source": "GHSL GHS-POP E2025 R2023A 30 arcsec (JRC, CC BY 4.0)",
+  "facility_source": "Consolidated public POIs and preserved national/public inventories; documented general/acute-care categories",
+  "notes": [
+    "Category selection does not verify operation, capacity, emergency capability or completeness.",
+    "Core profile measures proximity to documented general/acute care categories; excluded and ambiguous POIs remain in the broad inventory.",
+    "Missing facility records can inflate apparent access gaps; do not interpret absence as confirmed absence of care.",
+    "Country = iso2 of nearest facility (approximate).",
+    "Straight-line distance to a selected record, not verified working care or road access.",
+    "Overview retains prior Nepal cells under their original methodology; original country files are preserved.",
+    "Changes from earlier global figures reflect data and model changes, not lives saved or a real-world service improvement."
+  ],
+  "gap_desert_pop_top_countries_iso2": {
+    "CN": 558084986,
+    "RU": 44148241,
+    "PK": 41881828,
+    "SD": 23066820,
+    "AF": 21419363,
+    "KP": 14443736,
+    "MA": 14428013,
+    "ID": 13071084,
+    "IR": 12782873,
+    "US": 12242168,
+    "MX": 9951984,
+    "UA": 9207777,
+    "MZ": 9123949,
+    "AO": 8213656,
+    "IQ": 7939010,
+    "TR": 7932857,
+    "IN": 7013314,
+    "PH": 6199653,
+    "BR": 6171273,
+    "VE": 5322987,
+    "MM": 5289539,
+    "KH": 5218221,
+    "SY": 5191994,
+    "DZ": 4721128,
+    "NE": 4572443
+  },
+  "overview_features": 33551,
+  "overview_npl_rows_kept": 1551,
+  "license_statement": "Mixed source terms; unresolved provenance remains in the source manifest. Review before external redistribution.",
+  "published_at": "2026-10-12T10:23:06.833445+00:00"
+}

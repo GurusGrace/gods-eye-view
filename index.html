@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>God's Eye View</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Icon font subset to the glyphs this app renders. Keep `icon_names` in sync
+       with the sources: src/materialSymbolsSubset.test.mjs fails when a source
+       names a glyph this list is missing, because a missing glyph does not draw
+       a box â€” the ligature never forms and the element renders the literal word. -->
+<script type="module" src="/src/loadFonts.js"></script>
+</head>
+<body>
+  <!-- Launch opening: pure CSS, painted with the first frame, needs no script. -->
+  <div id="gev-intro" role="region" aria-label="Harmandir Sahib introduction">
+      <div class="gev-wave"></div>
+      <div class="gev-core">
+        <div class="gev-globe-preview" role="img" aria-label="Illustrative rotating Earth preview; 3D map and feeds load after entry">
+          <span class="gev-globe-texture" aria-hidden="true">
+            <img class="gev-temple-pin" src="/golden-temple-medallion.jpg" alt="" />
+          </span>
+          <span class="gev-globe-seed" aria-hidden="true"></span>
+        </div>
+        <div class="gev-label">HARMANDIR SAHIB</div>
+        <div class="gev-grace">Done by Guru's Grace</div>
+        <div class="gev-project">Sarbat Da Bhalla</div>
+        <div class="gev-meaning">welfare of all</div>
+        <div class="gev-stats">&#x0A32;&#x0A70;&#x0A17;&#x0A30; &middot; <a href="/info.html#langar" target="_blank" rel="noopener" style="pointer-events:auto;color:inherit;text-decoration:underline">Langar: free community meals at Harmandir Sahib, Amritsar</a></div>
+        <button class="gev-enter" type="button">Enter the globe</button>
+        <div class="gev-loading" role="status" aria-live="polite" hidden></div>
+        <div class="gev-preview-note">God's Eye View, open source (<a href="https://github.com/bilawalsidhu/gods-eye-view/blob/main/LICENSE" target="_blank" rel="noopener" style="pointer-events:auto;color:inherit;text-decoration:underline">MIT</a>) · illustrative Earth preview · sources are listed on the <a href="/info.html" target="_blank" rel="noopener" style="pointer-events:auto;color:inherit;text-decoration:underline">More information</a> page · <a href="/?engine=cesium" style="pointer-events:auto;color:inherit;text-decoration:underline">Cesium engine</a></div>
+        <a class="gev-hint" target="_blank" rel="noopener" href="/info.html">More information &rarr;</a>
+    </div>
+  </div>
+  <style>
+    #gev-intro{position:fixed;inset:0;z-index:9000;pointer-events:none;
+      display:flex;align-items:center;justify-content:center;overflow:hidden;
+      background:radial-gradient(circle at 50% 50%,#0b1118 0%,#05070c 55%,#020305 100%)}
+    #gev-intro.gev-out{opacity:0}
+    #gev-intro{transition:opacity 900ms ease}
+    #gev-intro .gev-wave{position:absolute;left:50%;top:50%;width:84vmin;height:84vmin;
+      margin:-42vmin 0 0 -42vmin;border-radius:50%;will-change:opacity;opacity:.6;
+      animation:gevGlow 5200ms ease-in-out infinite;
+      background:radial-gradient(circle,rgba(255,226,170,.30) 0%,rgba(255,196,110,.12) 38%,rgba(255,175,70,0) 70%)}
+    #gev-intro .gev-core{position:relative;display:flex;flex-direction:column;align-items:center;
+      gap:11px;animation:gevPulse 3400ms ease-in-out infinite}
+    #gev-intro .gev-globe-preview{position:relative;width:clamp(176px,26vw,286px);aspect-ratio:1;border-radius:50%;overflow:hidden;
+      background:radial-gradient(circle at 36% 32%,#3d6078 0%,#18344b 46%,#071320 76%);
+      box-shadow:0 0 26px 10px rgba(85,151,199,.20),0 0 86px 36px rgba(255,170,60,.12),inset -24px -10px 40px rgba(0,0,0,.62);
+      isolation:isolate;transform:translateZ(0)}
+    #gev-intro .gev-globe-texture{position:absolute;left:0;top:0;width:400%;height:100%;
+      background-image:var(--gev-marble-preview,radial-gradient(circle at 40% 40%,#577a8d,#0a1724));
+      background-size:50% 100%;background-position:left center;background-repeat:repeat-x;
+      filter:saturate(1.13) contrast(1.06);transform:translate3d(-22.9%,0,0);will-change:transform;
+      animation:gevGlobeTurn 44s linear infinite}
+    #gev-intro .gev-globe-preview::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+      background:radial-gradient(ellipse at 32% 30%,rgba(255,255,255,.12),transparent 38%),
+        radial-gradient(ellipse at 38% 45%,transparent 42%,rgba(1,8,17,.68) 100%);
+      box-shadow:inset 7px 1px 16px rgba(191,224,255,.12),inset -16px -5px 32px rgba(0,0,0,.55)}
+    #gev-intro .gev-temple-pin{position:absolute;z-index:2;left:35.4%;top:32.4%;width:clamp(38px,5vw,54px);height:auto;
+      border-radius:50%;border:1px solid rgba(255,226,160,.95);box-shadow:0 0 15px 5px rgba(255,190,90,.5);transform:translate(-50%,-50%)}
+    #gev-intro .gev-globe-seed{position:absolute;z-index:1;left:35.4%;top:32.4%;width:60px;height:60px;border-radius:50%;transform:translate(-50%,-50%);
+      background:radial-gradient(circle,rgba(255,240,191,.55),rgba(255,180,65,.18) 35%,transparent 72%);pointer-events:none}
+    #gev-intro .gev-label{font:600 12px/1 system-ui,-apple-system,'Segoe UI',sans-serif;
+      letter-spacing:3.2px;color:#ffe6b0;text-shadow:0 0 16px rgba(255,180,70,.9)}
+    #gev-intro .gev-grace{font:500 10.5px/1 system-ui,-apple-system,'Segoe UI',sans-serif;
+      letter-spacing:2.6px;text-transform:uppercase;color:#ffd693;opacity:.9}
+    #gev-intro .gev-project{font:700 clamp(15px,2.2vw,21px)/1 system-ui,-apple-system,'Segoe UI',sans-serif;
+      letter-spacing:5px;text-transform:uppercase;color:#fff3d6;text-shadow:0 0 24px rgba(255,180,70,.8)}
+    #gev-intro .gev-meaning{margin-top:5px;font:500 10.5px/1 system-ui,-apple-system,'Segoe UI',sans-serif;
+      letter-spacing:3.4px;text-transform:uppercase;color:#ffd693;opacity:.88}
+    #gev-intro .gev-hint{display:inline-block;margin-top:2px;padding:7px 12px;border-radius:10px;border:1px solid rgba(255,206,120,.3);background:rgba(255,196,95,.06);color:#ffe6b0;letter-spacing:1.1px;font-size:9px;text-transform:uppercase;text-decoration:none;pointer-events:auto;cursor:pointer}
+    #gev-intro .gev-enter{pointer-events:auto;cursor:pointer;border:1px solid rgba(255,206,120,.65);border-radius:999px;padding:12px 22px;color:#ffe6b0;background:rgba(255,196,95,.14);font:600 10px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;transition:background .2s ease,transform .2s ease,opacity .2s ease}
+    #gev-intro .gev-enter:hover:not(:disabled){background:rgba(255,196,95,.26);transform:translateY(-1px)}
+    #gev-intro .gev-enter:focus-visible{outline:2px solid #fff1ca;outline-offset:4px}
+    #gev-intro .gev-enter:disabled{cursor:wait;opacity:.72}
+    #gev-intro .gev-loading{min-height:1.4em;color:#ffe6b0;font:500 10px/1.4 system-ui,sans-serif;letter-spacing:.1em}
+    #gev-intro .gev-preview-note{color:rgba(220,229,238,.56);font:400 9px/1.4 system-ui,sans-serif;letter-spacing:.06em;text-align:center;max-width:80vw}
+    @keyframes gevGlobeTurn{from{transform:translate3d(-22.9%,0,0)}to{transform:translate3d(-72.9%,0,0)}}
+    #gev-intro.gev-loading .gev-wave{animation:gevLaunchWave 5s cubic-bezier(.16,.84,.28,1) forwards}
+    #gev-intro .gev-stats{font:400 11.5px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;
+      letter-spacing:.3px;color:rgba(255,230,176,.78);max-width:78vw;text-align:center}
+    @keyframes gevGlow{0%,100%{opacity:.55}50%{opacity:.85}}
+    @media (prefers-reduced-motion: reduce){#gev-intro .gev-wave,#gev-intro .gev-core,#gev-intro .gev-globe-texture{animation:none}}
+    @keyframes gevLaunchWave{from{transform:scale(.12);opacity:.65}to{transform:scale(7);opacity:0}}
+    @keyframes gevPulse{0%,100%{opacity:.93}50%{opacity:1}}
+  </style>
+  <!-- gev:template scene-chrome -->
+
+  <!-- gev:template cockpit -->
+
+  <!-- gev:template display-controls -->
+
+  <!-- gev:template command-dock -->
+
+  <!-- gev:template layer-panels -->
+
+  <!-- gev:template context -->
+
+  <!-- gev:template welcome -->
+
+  <!-- gev:template provider-settings -->
+
+  <!-- gev:template hud-loading -->
+
+  <script type="module" src="/src/iosLoader.js"></script>
+  <script type="module" src="/src/app/globePreview.js"></script>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

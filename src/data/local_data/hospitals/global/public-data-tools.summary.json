@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "source": "Sapphire public-data tools local report import",
+  "generated_at": "2026-11-09T12:26:39.350429Z",
+  "reports": {
+    "amass": {
+      "tool": "amass",
+      "status": "PARTIAL",
+      "active_scans": false,
+      "generated_at": "2026-11-09T12:25:50.826118Z",
+      "imported_at": "2026-11-09T12:26:34.011578Z",
+      "row_count": 180,
+      "row_label": "records",
+      "service_observation_count": null,
+      "asn_port_histogram_bins": 0,
+      "records_by_kind": {
+        "domain_registry": 1,
+        "hostname": 179
+      },
+      "counts": {},
+      "sources": [
+        "Cert Spotter public CT",
+        "RDAP public registry"
+      ],
+      "licenses": [
+        "Reuse terms unverified; review before redistribution"
+      ],
+      "observed_at_range": [],
+      "certificate_valid_from_range": [
+        "2025-10-12T00:00:00Z",
+        "2026-08-27T20:59:55Z"
+      ],
+      "corpus": {},
+      "limitations": [
+        "Certificate names can be stale; CT does not prove host availability",
+        "No per-host IP discovery or active resolution",
+        "ASN metadata uses explicitly supplied --asn or a CAIDA organization-name query; never inferred per-host ownership"
+      ],
+      "issue_count": 1,
+      "evidence_count": 3,
+      "source_fetches": [
+        {
+          "source_host": "Cert Spotter public CT",
+          "cache_state": "network",
+          "fetched_at": "2026-11-09T12:25:58.244272+00:00"
+        },
+        {
+          "source_host": "Cert Spotter public CT",
+          "cache_state": "network",
+          "fetched_at": "2026-11-09T12:26:00.755944+00:00"
+        },
+        {
+          "source_host": "RDAP public registry",
+          "cache_state": "fresh",
+          "fetched_at": "2026-10-12T06:19:22.552381+00:00"
+        }
+      ]
+    },
+    "masscan": {
+      "tool": "masscan",
+      "status": "COMPLETE",
+      "active_scans": false,
+      "generated_at": "2026-10-12T12:35:41.677026Z",
+      "imported_at": "2026-10-13T10:26:58.367358Z",
+      "row_count": 72,
+      "row_label": "port histogram bins",
+      "service_observation_count": 1015,
+      "asn_port_histogram_bins": 605,
+      "records_by_kind": {
+        "port_prevalence": 72
+      },
+      "counts": {
+        "input_records": 1015,
+        "service_records": 1015,
+        "excluded_records": 0,
+        "duplicate_records": 0
+      },
+      "sources": [
+        "Scans.io LZR1 historical corpus"
+      ],
+      "licenses": [
+        "Non-commercial use only; redistribution terms unresolved"
+      ],
+      "observed_at_range": [],
+      "certificate_valid_from_range": [],
+      "corpus": {
+        "source": "Scans.io LZR1 historical corpus",
+        "dataset_date": "2020-08",
+        "license": "Non-commercial use only; redistribution terms unresolved"
+      },
+      "limitations": [
+        "Historical dataset observations; not current host state",
+        "Defense filter is limited to supplied labels and organization text",
+        "Masscan counts observations, including repeated observations; not distinct hosts"
+      ],
+      "issue_count": 0,
+      "evidence_count": 0,
+      "source_fetches": []
+    },
+    "nmap": {
+      "tool": "nmap",
+      "status": "COMPLETE",
+      "active_scans": false,
+      "generated_at": "2026-10-12T12:35:42.045467Z",
+      "imported_at": "2026-10-13T10:26:58.627641Z",
+      "row_count": 17,
+      "row_label": "historical observations",
+      "service_observation_count": null,
+      "asn_port_histogram_bins": 0,
+      "records_by_kind": {
+        "historical_service": 17
+      },
+      "counts": {
+        "input_records": 1015,
+        "service_records": 17,
+        "excluded_records": 0,
+        "duplicate_records": 0
+      },
+      "sources": [
+        "Scans.io LZR1 historical corpus"
+      ],
+      "licenses": [
+        "Non-commercial use only; redistribution terms unresolved"
+      ],
+      "observed_at_range": [
+        "2020-08-08T00:27:22.457573Z",
+        "2020-08-08T00:49:21.982145Z"
+      ],
+      "certificate_valid_from_range": [],
+      "corpus": {
+        "source": "Scans.io LZR1 historical corpus",
+        "dataset_date": "2020-08",
+        "license": "Non-commercial use only; redistribution terms unresolved"
+      },
+      "limitations": [
+        "Historical dataset observations; not current host state",
+        "Defense filter is limited to supplied labels and organization text",
+        "Masscan counts observations, including repeated observations; not distinct hosts"
+      ],
+      "issue_count": 0,
+      "evidence_count": 0,
+      "source_fetches": []
+    },
+    "shodan": {
+      "tool": "shodan",
+      "status": "PARTIAL",
+      "active_scans": false,
+      "generated_at": "2026-11-09T12:26:38.105057Z",
+      "imported_at": "2026-11-09T12:26:39.347386Z",
+      "row_count": 179,
+      "row_label": "records",
+      "service_observation_count": null,
+      "asn_port_histogram_bins": 0,
+      "records_by_kind": {
+        "hostname": 179
+      },
+      "counts": {},
+      "sources": [
+        "Cert Spotter public CT"
+      ],
+      "licenses": [
+        "Reuse terms unverified; review before redistribution"
+      ],
+      "observed_at_range": [],
+      "certificate_valid_from_range": [
+        "2025-10-12T00:00:00Z",
+        "2026-08-27T20:59:55Z"
+      ],
+      "corpus": {},
+      "limitations": [
+        "Certificate names can be stale; CT does not prove host availability",
+        "No per-host IP discovery or active resolution",
+        "ASN metadata uses explicitly supplied --asn or a CAIDA organization-name query; never inferred per-host ownership",
+        "CERTIFICATE_ONLY: no port/product dataset supplied; fields remain null"
+      ],
+      "issue_count": 1,
+      "evidence_count": 2,
+      "source_fetches": [
+        {
+          "source_host": "Cert Spotter public CT",
+          "cache_state": "fresh",
+          "fetched_at": "2026-11-09T12:25:58.244272+00:00"
+        },
+        {
+          "source_host": "Cert Spotter public CT",
+          "cache_state": "fresh",
+          "fetched_at": "2026-11-09T12:26:00.755944+00:00"
+        }
+      ]
+    },
+    "spiderfoot": {
+      "tool": "spiderfoot",
+      "status": "PARTIAL",
+      "active_scans": false,
+      "generated_at": "2026-11-09T12:26:35.342700Z",
+      "imported_at": "2026-11-09T12:26:36.465082Z",
+      "row_count": 180,
+      "row_label": "records",
+      "service_observation_count": null,
+      "asn_port_histogram_bins": 0,
+      "records_by_kind": {
+        "domain_registry": 1,
+        "hostname": 179
+      },
+      "counts": {},
+      "sources": [
+        "Cert Spotter public CT",
+        "RDAP public registry"
+      ],
+      "licenses": [
+        "Reuse terms unverified; review before redistribution"
+      ],
+      "observed_at_range": [],
+      "certificate_valid_from_range": [
+        "2025-10-12T00:00:00Z",
+        "2026-08-27T20:59:55Z"
+      ],
+      "corpus": {},
+      "limitations": [
+        "Certificate names can be stale; CT does not prove host availability",
+        "No per-host IP discovery or active resolution",
+        "ASN metadata uses explicitly supplied --asn or a CAIDA organization-name query; never inferred per-host ownership"
+      ],
+      "issue_count": 1,
+      "evidence_count": 3,
+      "source_fetches": [
+        {
+          "source_host": "Cert Spotter public CT",
+          "cache_state": "fresh",
+          "fetched_at": "2026-11-09T12:25:58.244272+00:00"
+        },
+        {
+          "source_host": "Cert Spotter public CT",
+          "cache_state": "fresh",
+          "fetched_at": "2026-11-09T12:26:00.755944+00:00"
+        },
+        {
+          "source_host": "RDAP public registry",
+          "cache_state": "fresh",
+          "fetched_at": "2026-10-12T06:19:22.552381+00:00"
+        }
+      ]
+    }
+  },
+  "map_geometry": "none; reports are non-spatial and must not be linked to facility locations"
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>God's Eye View — Smooth Globe</title>
+    <script>
+      window.__err = null;
+      window.addEventListener('error', (e) => {
+        window.__err = (e.message || 'error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0);
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        window.__err = 'promise: ' + ((e.reason && e.reason.message) || e.reason);
+      });
+    </script>
+    <link href="/src/smooth/smooth.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <header class="hud">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <strong>GOD'S EYE VIEW</strong>
+          <small>Smooth globe · satellite</small>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="spin" type="button">Rotate</button>
+        <a class="btn" href="/">Open Google 3D →</a>
+      </div>
+    </header>
+
+    <div id="temple-card" class="temple" hidden>
+      <button class="x" type="button" aria-label="Close">×</button>
+      <img src="/golden-temple.jpg" alt="Harmandir Sahib, the Golden Temple" />
+      <div class="body">
+        <h2>Harmandir Sahib</h2>
+        <p class="sub">The Golden Temple · Amritsar</p>
+        <p>
+          Founded 1577 by Guru Ram Das Ji. The Guru Granth Sahib rests here.
+          Langar serves a reported <b>~100,000 meals a day</b> — to anyone,
+          of any caste, creed, gender or nation, for about 500 years.
+        </p>
+        <p class="peace">‘Sarbat da Bhala’ — welfare for all.</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/smooth/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,60 @@
+{
+ "cities": 2107,
+ "npl_rows_kept": 1553,
+ "pdb_facilities": 5885,
+ "pdb_ix": 1328,
+ "countries": 147,
+ "top_countries_by_fac": [
+  [
+   "US",
+   1355
+  ],
+  [
+   "DE",
+   321
+  ],
+  [
+   "BR",
+   320
+  ],
+  [
+   "GB",
+   212
+  ],
+  [
+   "FR",
+   204
+  ],
+  [
+   "IN",
+   204
+  ],
+  [
+   "ID",
+   184
+  ],
+  [
+   "CA",
+   165
+  ],
+  [
+   "NL",
+   150
+  ],
+  [
+   "AU",
+   150
+  ]
+ ],
+ "tiers": {
+  "high": 145,
+  "medium": 471,
+  "low": 1491
+ },
+ "source": "PeeringDB public dump",
+ "source_snapshot_at": "2026-10-11T20:30:26.307033Z",
+ "generated_at": "2026-10-13T10:12:06.940958Z",
+ "license": "PeeringDB Acceptable Use / data terms (attribution)",
+ "join_grain": "city aggregate; Nepal facility sidecar retained separately",
+ "disclaimer": "Registry context is not a scan or evidence of connectivity at an individual care facility."
+}

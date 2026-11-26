@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","id":"fixture001","properties":{"mag":6.5,"place":"Fixture, Nepal","time":1791000000000,"url":null},"geometry":{"type":"Point","coordinates":[84.0,28.0,10]}},
+{"type":"Feature","id":"fixture002","properties":{"mag":4.9,"place":"Too small","time":1791000000000},"geometry":{"type":"Point","coordinates":[84.0,28.0,10]}}
+]}

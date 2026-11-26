@@ -1,0 +1,60 @@
+19:  nextLayerStateToken,
+26:  readPublishedLayerStateReservations,
+38:  new URL('../../scripts/next-layer-state-token.mjs', import.meta.url),
+47:test('pre-ledger published ownership is independent of the candidate mapping', () => {
+53:  assert.equal(Object.keys(PRE_LEDGER_LAYER_STATE_TOKENS).length, 28);
+62:    /Published layer-state token changed or removed: flights/,
+70:function withPublishedBase(
+92:      'published base',
+109:  assert.equal(source.split(registryEnd).length, 2);
+131:  assert.equal(Object.keys(LAYER_STATE_TOKEN_RESERVATIONS).length, 32);
+137:      'local-hospitals': '3',
+138:      'local-caregap': '4',
+139:      'local-caregap-pop': '5',
+152:    /Duplicate layer-state token reservation id/,
+157:    /Duplicate layer-state token reservation/,
+178:test('published retired digits and competing PRs advance the merge-time allocation', () => {
+179:  withPublishedBase(
+182:      const published = readPublishedLayerStateReservations('HEAD', cwd);
+183:      assert.equal(nextLayerStateToken(published), '7');
+185:        validateLayerStateAllocations(published, {
+186:          ...published,
+193:          validateLayerStateAllocations(published, {
+194:            ...published,
+197:        /next free token 7/,
+201:          validateLayerStateAllocations(published, {
+212:  withPublishedBase({ rows: [...reservationRows, ['pr-a', '6']] }, (cwd) => {
+219:    const fixtureNext = path.join(cwd, 'scripts/next-layer-state-token.mjs');
+250:    assert.match(staleRebase.stderr, /Duplicate layer-state token reservation/);
+252:    const published = readPublishedLayerStateReservations('HEAD', cwd);
+253:    assert.equal(nextLayerStateToken(published), '7');
+278:    assert.match(corrected.stdout, /33 published, 1 new/);
+282:test('allocation batches cross the last digit and base-36 pair boundaries in order', () => {
+283:  const digitRows = [...'6789'].map((digit) => [`retired-${digit}`, digit]);
+284:  const allDigits = parseLayerStateTokenReservations([
+286:    ...digitRows,
+288:  const beforeNine = { ...allDigits };
+294:      lastDigit: '9',
+299:    ...allDigits,
+304:  assert.equal(nextLayerStateToken(baseBefore0a), '09');
+314:    ...allDigits,
+321:  assert.equal(nextLayerStateToken(baseBefore10), '0z');
+335:    const priorDigits = [...'6789'].map((digit) => [
+336:      `qa-prior-digit-${digit}`,
+337:      digit,
+345:      ...priorDigits,
+352:      nextLayerStateToken(
+353:        parseLayerStateTokenReservations([...reservationRows, ...priorDigits]),
+371:    assert.ok(params.get('l').length > 64, 'fixture must cross the old cap');
+372:    assert.equal(params.get('l').length, 75);
+382:  withPublishedBase(
+389:      const published = readPublishedLayerStateReservations('HEAD', cwd);
+390:      assert.equal(Object.keys(published).length, 33);
+391:      assert.equal(published['retired-layer'], '00');
+394:          validateLayerStateAllocations(published, {
+418:test('checker fails closed on unknown or malformed published ledgers', () => {
+419:  withPublishedBase({}, (cwd) => {
+421:      () => readPublishedLayerStateReservations('HEAD', cwd),
+425:  withPublishedBase({ rows: [...reservationRows, ['future', 'a']] }, (cwd) => {
+427:      () => readPublishedLayerStateReservations('HEAD', cwd),
+428:      /Duplicate layer-state token reservation/,

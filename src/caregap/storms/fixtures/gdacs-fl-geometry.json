@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","geometry":{"type":"Point","coordinates":[85.0,27.0]},"properties":{"Class":"Point_Centroid"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[84.5,26.5],[85.5,26.5],[85.5,27.5],[84.5,27.5],[84.5,26.5]],[[84.9,26.9],[85.1,26.9],[85.1,27.1],[84.9,27.1],[84.9,26.9]]]},"properties":{"Class":"Poly_Affected","polygonlabel":"Affected area"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[80,20],[95,20],[95,30],[80,30],[80,20]]]},"properties":{"Class":"Poly_Global","polygonlabel":"Global area"}}
+]}

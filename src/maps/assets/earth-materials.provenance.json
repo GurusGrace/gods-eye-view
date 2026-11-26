@@ -1,0 +1,19 @@
+{
+  "retrieved_at": "2026-10-28T12:58:30.5253303Z",
+  "scope": "Static appearance only. Neither city illumination nor cloud appearance verifies present weather, power, population or facility operation.",
+  "license": "CC BY 4.0",
+  "author": "Solar System Scope / INOVE",
+  "license_source": "https://www.solarsystemscope.com/textures/",
+  "night_map": {
+    "source": "https://raw.githubusercontent.com/rdumasia303/Gemini_Claude_Earth/main/public/textures/earth_night_4k.jpg",
+    "redistributor_attribution": "https://github.com/rdumasia303/Gemini_Claude_Earth/blob/main/README.md",
+    "sha256": "355AB23DD1323315B393D7B91DD2D7EE223A1CBAABA2B48DC72BA90D371CED24"
+  },
+  "water_mask": {
+    "source": "https://www.solarsystemscope.com/textures/download/2k_earth_specular_map.tif",
+    "source_sha256": "6B90ECFCE248591A1ECC9A3E49ACCA1A7059B6828877E718302ED9A6B4471BD7",
+    "runtime_sha256": "DDE411C73E68A1D1D387422D2C1A0C92E7EF649B11FA3062B954C6C987053905",
+    "conversion": "Read grayscale samples without rescaling. Reverse row order for bottom-up WebGL storage. 2048x1024 unsigned bytes."
+  },
+  "source_code": "Original Cesium material shader. No third-party application shader code copied."
+}

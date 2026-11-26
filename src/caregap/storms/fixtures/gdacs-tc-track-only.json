@@ -1,0 +1,3 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[90,20],[90,22]]},"properties":{"Class":"Line_Line_0","forecast":false}}
+]}
