@@ -1181,12 +1181,12 @@ async function loadLayer(def) {
 
 /* ---------------- custom glyphs (no approved art covers these) ---------- */
 function glyphImage(draw) {
-  const S = 128;
+  const S = 280;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
   g.translate(S / 2, S / 2);
-  g.scale(2, 2);
+  g.scale(2.18, 2.18);
   draw(g, S);
   return new Promise((res, rej) => {
     const img = new Image();
@@ -1489,7 +1489,7 @@ async function registerGlyphs() {
     },
   };
   for (const [name, draw] of Object.entries(defs)) {
-    try { map.addImage(name, await glyphImage(draw), { pixelRatio: 4 }); }
+    try { map.addImage(name, await glyphImage(draw), { pixelRatio: 2 }); }
     catch (e) { console.error('glyph', name, e.message); }
   }
 }
@@ -1544,7 +1544,9 @@ async function addFeedPoints(def) {
   map.addSource(srcId, { type: 'geojson', data: fcObj,
     cluster: clusterThis, clusterRadius: feedRadius, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
   const ids = [];
-  const feedSize = def.feed === 'satellites' ? 0.28 : def.feed === 'wind' ? 0.24 : 0.32;
+  const feedSizeExpr = def.feed === 'wind'
+    ? ['interpolate', ['linear'], ['zoom'], 0.9, 0.24 * 0.45, 6, 0.24 * 0.78, 10, 0.24 * 0.92, 15, 0.24]
+    : POINT_ICON_SIZE;
   const feedExtra = (def.feed === 'wind')
     ? { 'icon-rotate': ['get', 'rotate'], 'icon-rotation-alignment': 'map' }
     : {};
@@ -1552,7 +1554,7 @@ async function addFeedPoints(def) {
   map.addLayer({ id: def.id + '-icons', type: 'symbol', source: srcId,
     ...(clusterThis ? { minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter } : {}),
     layout: pointIconLayout(def.feed === 'wind' ? 'wind' : ['get', '_icon'],
-      ['interpolate', ['linear'], ['zoom'], 0.9, feedSize * 0.45, 6, feedSize * 0.78, 10, feedSize * 0.92, 15, feedSize],
+      feedSizeExpr,
       feedExtra) });
   ids.push(def.id + '-icons');
   if (def.feed !== 'wind') {
@@ -1593,14 +1595,25 @@ async function addCables(def) {
   const data = await (await fetch(assetUrl(entry.file))).json();
   const isLines = key === 'cables';
   map.addSource(def.id, { type: 'geojson', data });
-  map.addLayer(isLines ? {
-    id: def.id, type: 'line', source: def.id,
-    paint: { 'line-color': def.color, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 6, 1.6], 'line-opacity': 0.75 },
-  } : {
-    id: def.id, type: 'circle', source: def.id,
-    paint: { 'circle-color': def.color, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1.6, 6, 3.4], 'circle-stroke-width': 0.8, 'circle-stroke-color': '#0b1420' },
-  });
-  trackLayers(def, [def.id]);
+  if (isLines) {
+    map.addLayer({
+      id: def.id + '-casing', type: 'line', source: def.id,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#050b12', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 6, 6.5, 10, 9.0], 'line-opacity': 0.85 },
+    });
+    map.addLayer({
+      id: def.id, type: 'line', source: def.id,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': def.color, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.4, 6, 3.4, 10, 5.2], 'line-opacity': 0.92 },
+    });
+    trackLayers(def, [def.id + '-casing', def.id]);
+  } else {
+    map.addLayer({
+      id: def.id, type: 'circle', source: def.id,
+      paint: { 'circle-color': def.color, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1.6, 6, 3.4], 'circle-stroke-width': 0.8, 'circle-stroke-color': '#0b1420' },
+    });
+    trackLayers(def, [def.id]);
+  }
   pickLayers.set(def.id, def.id);
   stats[def.id] = { features: entry.features ?? (data.features ? data.features.length : 0), enabled: true };
   setCount(def, stats[def.id].features);
@@ -2129,7 +2142,7 @@ async function addDisasterEo(def) {
     paint: { 'circle-color': ['get', '_color'], 'circle-radius': 3.5,
       'circle-stroke-color': 'rgba(255,255,255,0.45)', 'circle-stroke-width': 1 } });
   map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id,
-    layout: pointIconLayout('satellite', ['interpolate', ['linear'], ['zoom'], 0.9, 0.16, 4, 0.22, 8, 0.34]) });
+    layout: pointIconLayout('satellite', POINT_ICON_SIZE) });
   map.addLayer({ id: def.id + '-labels', type: 'symbol', source: def.id,
     layout: {
       'text-field': ['get', 'name'], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
@@ -2194,7 +2207,7 @@ async function addSatellites(def, dense) {
       paint: { 'circle-color': ['get', '_color'], 'circle-radius': ['/', ['coalesce', ['get', '_size'], 7], 2],
         'circle-stroke-color': 'rgba(255,255,255,0.3)', 'circle-stroke-width': ['case', ['==', ['get', '_iss'], 1], 2, 0] } });
     map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id,
-      layout: pointIconLayout('satellite', ['interpolate', ['linear'], ['zoom'], 0.9, 0.16, 4, 0.2, 8, 0.32]) });
+      layout: pointIconLayout('satellite', POINT_ICON_SIZE) });
     map.addLayer({ id: def.id + '-iss', type: 'symbol', source: def.id, filter: ['==', ['get', '_iss'], 1],
       layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-allow-overlap': true },
       paint: { 'text-color': '#ffb4b4', 'text-halo-color': '#0b1420', 'text-halo-width': 1.4 } });
@@ -2968,7 +2981,7 @@ async function loadLiveLayer(def) {
       return;
     }
     if (def.feed === 'flights') {
-      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: 0.28, rotate: true, labels: false });
+      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: POINT_ICON_SIZE, rotate: true, labels: false });
       trackLayers(def, ids);
       const poll = async () => {
         try {
@@ -2996,7 +3009,7 @@ async function loadLiveLayer(def) {
     if (def.feed === 'military' || def.feed === 'awareness') {
       const r = await feeds.military();
       if (def.feed === 'military') {
-        trackLayers(def, clusteredPoints(def, def.id, r.features, { radius: 34, iconSize: 0.30, rotate: true }));
+        trackLayers(def, clusteredPoints(def, def.id, r.features, { radius: 34, iconSize: POINT_ICON_SIZE, rotate: true }));
       } else {
         map.addSource(def.id, { type: 'geojson', data: r.features });
         map.addLayer({ id: def.id + '-heat', type: 'heatmap', source: def.id,
@@ -3142,6 +3155,12 @@ async function loadLiveLayer(def) {
       }, 160));
       stats[def.id] = { features: r.raw, enabled: true, note: r.valid };
       setCount(def, r.raw);
+      every(def, def.refreshSec || 10800, async () => {
+        const n = await feeds.windStreamlines();
+        map.getSource(def.id)?.setData(n.features);
+        stats[def.id].features = n.raw;
+        setCount(def, n.raw);
+      });
       loaded.set(def.id, true);
       return;
     }
@@ -3843,10 +3862,99 @@ function goTo(hit) {
   } catch { /* marker optional */ }
   say(`${hit.name} · ${hit.lat.toFixed(4)}, ${hit.lon.toFixed(4)}`);
 }
+const WORLD_COUNTRIES = [
+  ['United Kingdom', 'uk great britain britain gb england scotland wales', -1.8, 53.8, 5.2],
+  ['England', 'uk united kingdom london', -1.5, 52.5, 6.0],
+  ['Scotland', 'uk united kingdom edinburgh glasgow', -4.2, 56.8, 6.0],
+  ['Wales', 'uk united kingdom cardiff', -3.7, 52.1, 7.0],
+  ['Ireland', 'eire dublin', -8.2, 53.3, 6.2],
+  ['United States', 'usa us america united states of america', -98.5, 39.8, 3.8],
+  ['Canada', 'ca ottawa toronto vancouver', -96.8, 56.1, 3.4],
+  ['Mexico', 'mx mexico city', -102.5, 23.6, 4.6],
+  ['Brazil', 'br brasilia sao paulo rio', -51.9, -14.2, 3.8],
+  ['Argentina', 'ar buenos aires', -63.6, -38.4, 4.0],
+  ['Chile', 'cl santiago', -71.5, -35.7, 4.2],
+  ['Colombia', 'co bogota', -74.3, 4.6, 5.2],
+  ['Peru', 'pe lima', -75.0, -9.2, 5.0],
+  ['Haiti', 'ht port-au-prince', -72.3, 19.0, 7.2],
+  ['Cuba', 'cu havana', -77.8, 21.5, 6.2],
+  ['India', 'in bharat delhi mumbai', 78.96, 20.59, 4.4],
+  ['Punjab / Amritsar', 'punjab amritsar chandigarh ludhiana jalandhar', 74.87, 31.63, 7.5],
+  ['Nepal', 'np kathmandu himalayas', 84.12, 28.39, 6.5],
+  ['Pakistan', 'pk islamabad lahore karachi', 69.35, 30.38, 5.0],
+  ['Bangladesh', 'bd dhaka', 90.35, 23.68, 6.4],
+  ['Sri Lanka', 'lk colombo', 80.77, 7.87, 6.8],
+  ['Afghanistan', 'af kabul', 67.71, 33.94, 5.6],
+  ['China', 'cn prc beijing shanghai', 104.2, 35.86, 3.8],
+  ['Japan', 'jp nippon tokyo osaka', 138.25, 36.2, 5.0],
+  ['South Korea', 'kr korea seoul republic of korea', 127.77, 35.91, 6.5],
+  ['Taiwan', 'tw taipei', 120.96, 23.7, 7.0],
+  ['Indonesia', 'id jakarta bali', 113.92, -0.79, 4.4],
+  ['Philippines', 'ph manila', 121.77, 12.88, 5.4],
+  ['Vietnam', 'vn hanoi ho chi minh', 108.28, 14.06, 5.4],
+  ['Thailand', 'th bangkok', 100.99, 15.87, 5.4],
+  ['Malaysia', 'my kuala lumpur', 101.98, 4.21, 5.6],
+  ['Singapore', 'sg', 103.82, 1.35, 10.5],
+  ['Myanmar', 'mm burma yangon', 95.96, 21.92, 5.4],
+  ['Australia', 'au sydney melbourne', 133.78, -25.27, 3.8],
+  ['New Zealand', 'nz auckland wellington', 174.89, -40.9, 5.2],
+  ['Germany', 'de deutschland berlin munich', 10.45, 51.17, 5.4],
+  ['France', 'fr paris', 2.21, 46.23, 5.4],
+  ['Italy', 'it italia rome milan', 12.57, 41.87, 5.4],
+  ['Spain', 'es espana madrid barcelona', -3.75, 40.46, 5.4],
+  ['Portugal', 'pt lisbon', -8.22, 39.4, 6.2],
+  ['Poland', 'pl polska warsaw', 19.15, 51.92, 5.6],
+  ['Ukraine', 'ua kyiv kiev', 31.17, 48.38, 5.2],
+  ['Russia', 'ru russian federation moscow', 96.0, 61.52, 2.8],
+  ['Sweden', 'se stockholm', 18.64, 60.13, 4.8],
+  ['Norway', 'no oslo', 8.47, 60.47, 4.8],
+  ['Finland', 'fi helsinki', 25.75, 61.92, 4.8],
+  ['Switzerland', 'ch zurich bern geneva', 8.23, 46.82, 7.0],
+  ['Netherlands', 'nl holland amsterdam', 5.29, 52.13, 6.8],
+  ['Belgium', 'be brussels', 4.47, 50.5, 7.2],
+  ['Austria', 'at vienna', 14.55, 47.52, 6.4],
+  ['Greece', 'gr athens', 21.82, 39.07, 6.0],
+  ['Türkiye / Turkey', 'tr turkey turkiye ankara istanbul', 35.24, 38.96, 5.2],
+  ['Syria', 'sy damascus aleppo', 38.99, 34.8, 6.2],
+  ['Iraq', 'iq baghdad', 43.68, 33.22, 5.6],
+  ['Iran', 'ir tehran', 53.69, 32.43, 4.8],
+  ['Israel', 'il tel aviv jerusalem', 34.85, 31.05, 7.2],
+  ['Palestine / Gaza', 'ps gaza west bank ramallah', 34.31, 31.35, 9.0],
+  ['Jordan', 'jo amman', 36.24, 30.59, 6.4],
+  ['Lebanon', 'lb beirut', 35.86, 33.85, 7.8],
+  ['Saudi Arabia', 'sa ksa riyadh jeddah', 45.08, 23.89, 4.8],
+  ['United Arab Emirates', 'uae dubai abu dhabi', 53.85, 23.42, 6.8],
+  ['Egypt', 'eg cairo', 30.8, 26.82, 5.2],
+  ['Morocco', 'ma rabat casablanca', -7.09, 31.79, 5.4],
+  ['Nigeria', 'ng abuja lagos', 8.68, 9.08, 5.4],
+  ['Kenya', 'ke nairobi', 37.91, -0.02, 5.8],
+  ['Ethiopia', 'et addis ababa', 40.49, 9.15, 5.4],
+  ['South Africa', 'za johannesburg cape town', 22.94, -30.56, 4.8],
+  ['Mozambique', 'mz maputo', 35.53, -18.67, 5.2],
+  ['Sudan', 'sd khartoum', 30.22, 12.86, 5.2],
+  ['Congo (DRC)', 'cd drc kinshasa democratic republic of congo', 21.76, -4.04, 4.8],
+];
+function searchCountries(q, limit = 6) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+  const exact = [];
+  const partial = [];
+  for (const [name, aliases, lon, lat, zoom] of WORLD_COUNTRIES) {
+    const nLow = name.toLowerCase();
+    const aLow = aliases.toLowerCase();
+    const aliasWords = aLow.split(/\s+/);
+    if (nLow === needle || aliasWords.includes(needle)) {
+      exact.push({ name, sub: 'Country · instant fly-to', lon, lat, zoom });
+    } else if (nLow.startsWith(needle) || nLow.includes(needle) || aLow.includes(needle)) {
+      partial.push({ name, sub: 'Country · instant fly-to', lon, lat, zoom });
+    }
+  }
+  return [...exact, ...partial].slice(0, limit);
+}
 function buildSearch(parent) {
   const wrap = document.createElement('div');
   wrap.className = 'searchRow';
-  wrap.innerHTML = `<input id="gev-search" type="search" placeholder="Search a place, facility or lat, lon" aria-label="Search the map" autocomplete="off">
+  wrap.innerHTML = `<input id="gev-search" type="search" placeholder="Search a country, place, facility or lat, lon" aria-label="Search the map" autocomplete="off">
     <div id="gev-search-out" class="searchOut" role="listbox"></div>`;
   parent.append(wrap);
   const input = wrap.querySelector('input');
@@ -3865,11 +3973,12 @@ function buildSearch(parent) {
       const lat = Number(m[1]), lon = Number(m[2]);
       if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { render([{ name: `${lat}, ${lon}`, sub: 'coordinates (lat, lon)', lat, lon, zoom: 13 }]); return; }
     }
+    const countries = searchCountries(q);
     const local = searchLoaded(q);
-    render(local, 'searching places…');
+    render([...countries, ...local], 'searching places…');
     const places = await searchPlaces(q);
     if (my !== seq) return;
-    const all = [...local, ...places];
+    const all = [...countries, ...local, ...places];
     render(all, all.length ? '' : 'No matches in loaded layers or places.');
   };
   let t = 0;
@@ -3878,7 +3987,7 @@ function buildSearch(parent) {
     if (e.key === 'Enter') { clearTimeout(t); run().then(() => { const first = out.querySelector('.searchHit'); if (first) first.click(); }); }
     if (e.key === 'Escape') { out.innerHTML = ''; input.blur(); }
   });
-  window.__search = { run: (q) => { input.value = q; return run(); }, searchLoaded };
+  window.__search = { run: (q) => { input.value = q; return run(); }, searchLoaded, searchCountries };
 }
 
 map.on('load', async () => {
@@ -4518,10 +4627,10 @@ color:#e8f0f6;font:12px/1.48 system-ui,-apple-system,sans-serif;font-variant-num
 #fire-panel .fp-badge.low{background:rgba(234,179,8,.15);border-color:rgba(234,179,8,.45);color:#fef08a}
 #fire-panel .fp-badge.good{background:rgba(16,185,129,.16);border-color:rgba(16,185,129,.45);color:#a7f3d0}
 #fire-panel .fp-badge.info{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.45);color:#bae6fd}
-#fire-panel .fp-reason{font-size:11.5px;line-height:1.38;color:#f1f5f9;font-weight:500}
+#fire-panel .fp-reason{font-size:11.5px;line-height:1.38;color:#f1f5f9;font-weight:500;overflow-wrap:anywhere;word-break:break-word}
 #fire-panel .fp-sec{margin:11px 0 5px;font-weight:700;color:#ffd98a;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em}
 #fire-panel ul{margin:0;padding:0;list-style:none}
-#fire-panel li{margin:0 0 5px;padding:6px 9px;border-radius:7px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}
+#fire-panel li{margin:0 0 5px;padding:6px 9px;border-radius:7px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);overflow-wrap:anywhere;word-break:break-word}
 #fire-panel li.why{background:rgba(244,63,94,.11);border-left:3px solid #f43f5e;color:#ffe4e6}
 #fire-panel li.sat{background:rgba(99,102,241,.12);border-left:3px solid #818cf8;color:#e0e7ff}
 #fire-panel li.src{background:rgba(16,185,129,.10);border-left:3px solid #10b981;color:#d1fae5}
