@@ -8,13 +8,15 @@ Built on **[God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) by Bi
 > Network: **Telegraph testnet only** (x402 on Base Sepolia / Ethereum Sepolia). No production or paying-customer use is claimed.
 
 ## What it does
-- **Markers:** coloured number circles (green / amber / red) below zoom 9; icons only at zoom 9 and above. Click a circle to zoom in. No mixed markers, no flicker.
-- **Fire panel:** click a NASA FIRMS fire to see why it was flagged (thermal anomaly), readings (FRP, confidence, brightness temperature), satellite + instrument, pass time, day/night.
+- **Markers & icons:** approved 3D CareGap icons (hospitals, fires, hazards, ships, aircraft, network towers) with 3D cluster badges below zoom 9 and compact, consistent icons at zoom 9+, plus 128×128 3D-shaded procedural glyphs and animated 2-layer jetstream wind lines.
+- **Universal left-side briefing panel:** click any fire, health facility (Overture / Nepal HDX-OSM), earthquake, GDACS alert, Gurdwara, aircraft, ship, satellite, or infrastructure feature to open its category/severity card, live Open-Meteo/CAMS smoke plume, Open-Meteo + `adsb.lol` air/medevac weather (with downwind route caution), on-demand N2YO overhead satellites, Copy SitRep, and a 27-layer plain-English hover glossary (`ⓘ`).
 - **Nearest care:** the 3 closest health facilities within 250 km, each with *Drive there — Google Maps*, *Route on map* and OSM directions.
 - **Verify with Telegraph (testnet):** buys `WEATHER_FORECAST_GENERAL` at the fire and `ROUTE_ETA_GENERAL` to the 2 nearest facilities from ranked Telegraph miners; shows the bought drive time, the fastest facility, and for every call the **miner id, cost and `signal_hash` receipt** (verifiable at `https://devnode.telegraphprotocol.com/engine/v1/signal/<hash>`). Failures show **Not reported**.
+- **Smooth Vega-8-tuned engine:** zero-clone Web Worker (`blob:` URL) GeoJSONL pipeline, lock-step Google Photorealistic 3D Tiles sync, smooth satellite tile cross-fade, and graceful WebGL context recovery.
 - **Satellites:** CelesTrak OMM data with client-side SGP4 next passes; disaster Earth-observation passes over a hazard.
 - **Imagery:** NASA GIBS WMTS layers (optional, drawn under labels and markers).
-- **On-device import:** load your own GeoJSON/CSV; it never leaves the browser.
+- **Sri Harmandir Sahib & Global Langar (`info.html`):** worldwide OSM Gurdwara counts, 3D Sri Harmandir Sahib landmark, and 20 authentic documentary photographs celebrating over 500 years of Langar and global disaster relief.
+- **On-device import:** load your own GeoJSON/KML/KMZ/GPX; it never leaves the browser.
 - **Honesty rules:** unknowns show "Not reported"; no estimate is presented as fact.
 
 ## Prerequisites

@@ -87,6 +87,17 @@
       .about .hot .lead { display: block; font: 700 13px/1.5 system-ui, sans-serif; letter-spacing: 1.6px;
         text-transform: uppercase; color: #ffd98f; margin-bottom: 6px; }
       .grace { font-style: italic; color: rgba(236,226,207,.68); font-size: 13.5px; margin-top: 6px; }
+      .warmth { font-size: 15px; line-height: 1.55; color: rgba(236,226,207,.88); margin: 8px 0 10px; }
+      .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 18px 0 20px; }
+      .gallery figure { margin: 0; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,206,120,.28);
+        background: rgba(12,10,7,.75); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+      .gallery img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+      .gallery iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+      .gallery figcaption { padding: 9px 12px 10px; font: 400 12.5px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; color: rgba(236,226,207,.85); }
+      .gallery figcaption b { color: #ffe2a6; font-weight: 600; }
+      .moments { margin: 12px 0 16px; padding: 12px 15px; border-radius: 10px; border: 1px solid rgba(255,206,120,.26);
+        background: rgba(255,196,95,.05); font: 400 13.5px/1.65 system-ui, -apple-system, 'Segoe UI', sans-serif; color: rgba(236,226,207,.88); }
+      .moments b { color: #ffe2a6; }
       footer { border-top: 1px solid var(--line); margin-top: 50px; padding-top: 16px; font: 400 12px/1.7 system-ui, sans-serif; color: rgba(236,226,207,.5); }
       @media (max-width: 560px) { td.iso, th.iso { display: none; } td.bar { width: 34%; } }
       @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
@@ -109,15 +120,43 @@
           <i>Nanak Naam Chardi Kala &middot; Sarbat Da Bhalla</i></p>
         <p>
           <b>Sarbat Da Bhalla</b> &mdash; &ldquo;welfare of all&rdquo; &mdash; is this project&rsquo;s name and its
-          promise: a globe that finds where care is missing and helps fill it. It stands in a long Sikh tradition
-          of <b>seva</b> practiced across the world &mdash; the langar at the Golden Temple feeding about
-          <b>100,000 free meals a day</b> to anyone without distinction, and <b>free medical care</b> (mobile
-          clinics, hospitals, health camps) wherever it is needed most &mdash; and the langar itself is not one
-          kitchen: <b>almost every gurdwara on earth runs its own</b>, 24/7, in every country named below
-          (<a href="#langar">see the langar</a>).
+          promise: a globe that finds where care is missing and helps fill it. It stands in a living Sikh tradition
+          of <b>seva</b> practiced across the world &mdash; rooted in <b>langar, served continuously for over 500 years</b>
+          since Guru Nanak Dev Ji first began it, and carried on with selfless love and open doors today. At the
+          Golden Temple, the langar feeds about <b>100,000 free meals a day</b> to anyone without distinction alongside
+          <b>free medical care</b> (mobile clinics, hospitals, health camps) wherever it is needed most &mdash; and
+          the langar is never just one kitchen: <b>almost every gurdwara on earth runs its own</b>, many 24/7 and
+          every single day in all of them, in every country named below (<a href="#langar">see the langar</a>).
         </p>
+        <h3 style="margin:18px 0 6px;font:600 15px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;color:#ffe2a6">Sri Harmandir Sahib &mdash; One human family, every nation and every faith, every day</h3>
+        <div class="gallery" aria-label="Sri Harmandir Sahib — One human family, every nation and every faith, every day">
+          <figure>
+            <img src="/images/real-foreign-visitors-gt.jpg" alt="People from the United Kingdom, India, and across the world walking the marble parikrama of Sri Harmandir Sahib, Amritsar" loading="lazy" />
+            <figcaption><b>Every nation, every day:</b> People from the United Kingdom, India, and across the world walking the marble parikrama of Sri Harmandir Sahib as part of ordinary daily life. Still from <a href="https://www.youtube.com/watch?v=AWpITrzbwVM" target="_blank" rel="noopener">People from the UK at the Golden Temple</a>.</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-nuns-harmandir-wide.jpg" alt="Catholic sisters walking barefoot along the parikrama with Sri Harmandir Sahib shining across the Amrit Sarovar behind them" loading="lazy" />
+            <figcaption><b>As constant as each morning:</b> Catholic sisters walking barefoot past Sri Harmandir Sahib across the Amrit Sarovar &mdash; one human family sharing the same sacred ground day after day. Frame from <a href="https://www.instagram.com/reel/DXg7AqrP5T7/?hl=en" target="_blank" rel="noopener">@jot_saroop__</a>.</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-nuns-harmandir.jpg" alt="Christian sisters walking barefoot along the marble parikrama of Sri Harmandir Sahib, Amritsar" loading="lazy" />
+            <figcaption><b>One community, every faith:</b> Christian sisters walking barefoot along the parikrama &mdash; Christians, Muslims, Hindus, Sikhs, and people of every background simply belonging here every day. Frame from <a href="https://www.instagram.com/reel/DXg7AqrP5T7/?hl=en" target="_blank" rel="noopener">@jot_saroop__</a>.</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-muslim-visitors-gt.jpg" alt="Muslim families with heads respectfully covered greeting Punjabi sisters warmly inside Sri Harmandir Sahib's Langar complex" loading="lazy" />
+            <figcaption><b>Together in everyday life:</b> Muslim families and Punjabi sisters greeting each other with folded hands and warmth inside Sri Harmandir Sahib&rsquo;s Langar complex. Still from <a href="https://www.youtube.com/watch?v=ia-cTmRiTIc" target="_blank" rel="noopener">Khalid Al Ameri</a>.</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-hindu-visitors-gt.jpg" alt="A Hindu family sitting peacefully barefoot by the Amrit Sarovar with Sri Harmandir Sahib behind them" loading="lazy" />
+            <figcaption><b>Shared daily rhythm:</b> A Hindu family sitting peacefully barefoot by the Amrit Sarovar with Sri Harmandir Sahib behind them &mdash; part of the everyday pulse of the complex. Still from <a href="https://www.youtube.com/watch?v=ia-cTmRiTIc" target="_blank" rel="noopener">Inside The Golden Temple</a>.</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-sikh-sangat-gt.jpg" alt="Sikh families and devotees gathering along the parikrama before the Akal Takht and Nishan Sahib at Sri Harmandir Sahib, Amritsar" loading="lazy" />
+            <figcaption><b>Sikh sangat at Sri Darbar Sahib:</b> Families and devotees gathering along the parikrama before the Akal Takht and Nishan Sahib, Amritsar. Photo: <a href="https://commons.wikimedia.org/wiki/File:Crowds_at_Golden_Temple_-_Amritsar_-_Punjab_-_India_(12715005293).jpg" target="_blank" rel="noopener">Adam Jones</a> (CC BY-SA 2.0).</figcaption>
+          </figure>
+        </div>
         <p class="hot">
-          <span class="lead">Disaster relief &mdash; the countries and the events, 1993 to today</span>
+          <span class="lead">Disaster relief &mdash; just a few of the places Sikhs have stepped forward with open hearts, 1993 to today</span>
           <b>Punjab, India</b> (1993 &mdash; langar and medical camps, where taking the kitchen to the need began)
           &middot; <b>Tamil Nadu, India &amp; Sri Lanka</b> (2004 Indian Ocean tsunami) &middot;
           <b>Kashmir</b> (2005 earthquake) &middot;
@@ -133,12 +172,27 @@
           <b>New Zealand</b> (COVID-19 deliveries across the country, emergency meals after storms and floods) &middot;
           <b>Ukraine</b> (2022 &mdash; border kitchens) &middot;
           <b>T&uuml;rkiye &amp; Syria</b> (2023 earthquake) &middot; <b>Gaza</b> (2023&ndash;2025 &mdash; water,
-          food and medical relief) &mdash; carried by
+          food and medical relief) &mdash; carried with full heart by
           <a href="https://www.khalsaaid.org/" target="_blank" rel="noopener">Khalsa Aid</a>,
-          <a href="https://unitedsikhs.org/" target="_blank" rel="noopener">UNITED SIKHS</a> and
-          <a href="https://sikhrelief.org" target="_blank" rel="noopener">Sikh Relief</a>.
-          Among the few organisations that turn up at <b>almost every major event</b>.
+          <a href="https://unitedsikhs.org/" target="_blank" rel="noopener">UNITED SIKHS</a>,
+          <a href="https://sikhrelief.org" target="_blank" rel="noopener">Sikh Relief</a>, and local sangat everywhere,
+          living <i>Sarbat da Bhala</i> wherever disaster strikes. These are just a few of the places where Sikhs have
+          stepped forward &mdash; among the few communities and organisations that turn up at <b>almost every major event</b>.
         </p>
+        <div class="gallery" aria-label="Authentic photographs of Sikh global humanitarian disaster relief across the world">
+          <figure>
+            <img src="/images/real-japan-relief-langar.jpg" alt="UNITED SIKHS volunteer serving hot meals to earthquake and tsunami survivors inside a Japanese shelter in March 2011" loading="lazy" />
+            <figcaption><b>Japan 2011 (T&#333;hoku earthquake &amp; tsunami):</b> Sikh humanitarian volunteer serving hot langar meals alongside neighbours in Japan &mdash; carrying the daily spirit of one human family wherever hardship strikes. Still from <a href="https://www.youtube.com/watch?v=H1INu4pVfSo" target="_blank" rel="noopener">UNITED SIKHS AID in Japan</a> (March 2011).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-japan-relief-supplies.jpg" alt="UNITED SIKHS volunteers organizing emergency humanitarian relief supplies for Japan earthquake and tsunami survivors in March 2011" loading="lazy" />
+            <figcaption><b>Emergency supplies in Japan (2011):</b> Sikh volunteers packing and delivering essential aid to displaced families as part of one shared community response. Still from <a href="https://www.youtube.com/watch?v=H1INu4pVfSo" target="_blank" rel="noopener">UNITED SIKHS AID in Japan</a> (March 2011).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-khalsa-aid.jpg" alt="Ravi Singh, founder and CEO of Khalsa Aid International, with volunteers supporting the Yazidi community in Iraq" loading="lazy" />
+            <figcaption><b>Global humanitarian relief:</b> Ravi Singh (founder &amp; CEO of Khalsa Aid International) with volunteers standing alongside the Yazidi community in Iraq &mdash; serving across faiths and borders every day around the world. Photo: <a href="https://commons.wikimedia.org/wiki/File:Ravi_Singh_CEO_of_Khalsa_Aid.jpg" target="_blank" rel="noopener">Englishseva</a> (CC BY-SA 4.0).</figcaption>
+          </figure>
+        </div>
         <p class="links">
           <b>Want the full detail? Continue down this page</b> &mdash; or open the major events:
           <a href="/relief.html">full relief record</a> &middot;
@@ -158,6 +212,10 @@
           <span class="big" id="total">&hellip;</span>
           <span class="lbl" id="total-lbl">gurdwaras mapped in OpenStreetMap</span>
         </div>
+        <p class="warmth">
+          Behind every mapped gurdwara is a living house of <b>seva</b> &mdash; open doors, warm langar for anyone in need,
+          and a community carrying <i>Sarbat da Bhala</i> forward every day.
+        </p>
         <p class="note" id="asof">
           Counts are places tagged <code>amenity=place_of_worship</code> + <code>religion=sikh</code> that volunteers have
           mapped in OpenStreetMap. They are <b>not official totals</b>: coverage is uneven, and many gurdwaras &mdash;
@@ -191,6 +249,7 @@
       <!-- ======================= KEY FACTS ======================= -->
       <div class="facts">
         <div class="fact"><b>1581&ndash;1604</b><span>Built under Guru Arjan Dev Ji; Adi Granth installed 1604<sup><a href="#s-wiki">[1]</a></sup></span></div>
+        <div class="fact"><b>500+ years</b><span>of continuous langar &mdash; begun by Guru Nanak Dev Ji, served with love in gurdwaras worldwide</span></div>
         <div class="fact"><b>100,000</b><span>free meals a day at the langar<sup><a href="#s-bbc">[4]</a></sup></span></div>
         <div class="fact"><b>Open to all</b><span>Four doors, no entry fee; complex open day and night<sup><a href="#s-visit">[6]</a></sup></span></div>
       </div>
@@ -206,12 +265,13 @@
           paid staff or state funding.
         </p>
         <p>
-          That practice of <b>seva</b> is carried worldwide. Sikh relief organisations &mdash;
+          That practice of <b>seva</b> is carried worldwide with full heart &mdash; living <i>Sarbat da Bhala</i>
+          (the welfare of all) wherever disaster strikes. Alongside local sangat everywhere, Sikh relief organisations &mdash;
           <a href="https://www.khalsaaid.org/" target="_blank" rel="noopener">Khalsa Aid</a>,
           <a href="https://unitedsikhs.org/" target="_blank" rel="noopener">UNITED SIKHS</a> and
           <a href="https://sikhrelief.org" target="_blank" rel="noopener">Sikh Relief</a> &mdash;
-          have responded to the 2004 Indian Ocean tsunami, the 2011 TÅhoku earthquake and Fukushima
-          nuclear disaster in Japan, the 2015 Nepal earthquake, the 2023 TÃ¼rkiye&ndash;Syria earthquake,
+          have stepped forward in just a few of so many places: the 2004 Indian Ocean tsunami, the 2011 T&#333;hoku earthquake and Fukushima
+          nuclear disaster in Japan, the 2015 Nepal earthquake, the 2023 T&uuml;rkiye&ndash;Syria earthquake,
           floods in Kerala, Pakistan and Bangladesh, and conflicts in Iraq, Syria and Gaza.
         </p>
         <p>
@@ -277,20 +337,69 @@
 
       <!-- ======================= LANGAR ======================= -->
       <section id="langar">
-        <h2>Langar &mdash; the free kitchen</h2>
+        <h2>Langar &mdash; over 500 years of the free kitchen</h2>
         <p>
-          The Guru Ram Das Langar serves a free vegetarian meal to anyone, of any faith or background. Everyone sits together on
-          the floor in rows (pangat) and the food is cooked and served by volunteers. The BBC reported in 2023 that it serves
+          Begun by Guru Nanak Dev Ji, <b>langar has been served continuously for over 500 years</b> &mdash; a living
+          tradition of selfless love, equality, and open doors. At Sri Harmandir Sahib, the Guru Ram Das Langar serves
+          a free vegetarian meal to anyone, of any faith or background. Everyone sits together on the floor in rows
+          (pangat) and the food is cooked and served by volunteers. The BBC reported in 2023 that it serves
           <b>about 100,000 people a day</b>, seven days a week, with meals available around the clock.<sup><a href="#s-bbc">[4]</a></sup>
         </p>
         <p>
-          <b>This is not the only one.</b> Almost every gurdwara in the world runs its own langar &mdash; in India
-          and in every country this page names: the United States, the United Kingdom, Australia, New Zealand,
-          and gurdwaras on every other continent. The free kitchen is the heart of each one: cooked and served by
-          volunteers, open to anyone, <b>around the clock, 24/7, in many of them and every single day in all of
-          them</b> &mdash; the same meal, the same welcome, wherever Sikhs are. Done, as everything here is, by
-          Guru&rsquo;s Grace.
+          <b>This is not the only one.</b> Across more than five centuries, that same promise has been carried into
+          almost every gurdwara on earth &mdash; in India and in every country this page names: the United States,
+          the United Kingdom, Australia, New Zealand, and gurdwaras on every other continent. The free kitchen is the
+          heart of each one: cooked and served with love by volunteers, open to anyone without question, <b>around the
+          clock, 24/7, in many of them and every single day in all of them</b> &mdash; the same warm meal, the same
+          open welcome, wherever Sikhs are. Done, as everything here is, by Guru&rsquo;s Grace.
         </p>
+        <h3 style="margin:18px 0 6px;font:600 15px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;color:#ffe2a6">Over 500 years of Langar &mdash; from Amritsar and Delhi to Dubai, the UK, and the world</h3>
+        <div class="gallery" aria-label="Over 500 years of Langar — one human family sharing daily meals in Amritsar, Delhi, Dubai, the UK, Canada, and all around the world">
+          <figure>
+            <img src="/images/real-langar-hall.jpg" alt="People of every background, faith, and nation sitting side by side in pangat sharing a free meal inside Guru Ram Das Langar at Sri Darbar Sahib, Amritsar" loading="lazy" />
+            <figcaption><b>Sitting together in pangat:</b> People of every faith and nation sharing a daily meal side by side at Guru Ram Das Langar, Amritsar &mdash; as natural as each new morning. Photo: <a href="https://commons.wikimedia.org/wiki/File:Langar_hall_darbar_sahib.JPG" target="_blank" rel="noopener">Ravneetn13</a> (CC BY-SA 4.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-langar-volunteers.jpg" alt="Community members preparing fresh vegetables together for Guru Ram Das Langar at Sri Harmandir Sahib, Amritsar" loading="lazy" />
+            <figcaption><b>Preparing Langar together:</b> Neighbours and volunteers preparing fresh vegetables side by side at Guru Ram Das Langar, Amritsar, in an everyday rhythm of shared service. Photo: <a href="https://commons.wikimedia.org/wiki/File:A_group_of_volunteers_and_food_preparation_at_Guru_Ram_Das_Langar_in_Golden_Temple_Amritsar.jpg" target="_blank" rel="noopener">Kulveer Virk</a> (CC BY 2.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-langar-amritsar.jpg" alt="Volunteers cooking food in giant cauldrons inside Guru Ram Das Langar at Sri Harmandir Sahib, Amritsar" loading="lazy" />
+            <figcaption><b>Round-the-clock cauldrons:</b> Cooking in giant cauldrons day and night at Guru Ram Das Langar, Amritsar &mdash; a kitchen that never closes for any member of the human family. Photo: <a href="https://commons.wikimedia.org/wiki/File:Guru_Ram_Das_Langar_in_the_golden_temple_complex_in_Amritsar_01.jpg" target="_blank" rel="noopener">Kritzolina</a> (CC BY-SA 4.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-langar-rotis.jpg" alt="Volunteers rolling fresh rotis by hand inside Guru Ram Das Langar, Amritsar" loading="lazy" />
+            <figcaption><b>Every hand in seva:</b> Rolling fresh rotis by hand at Guru Ram Das Langar, Amritsar, where people from every walk of life join in together every single day. Photo: <a href="https://commons.wikimedia.org/wiki/File:Guru_Ram_Das_Langar_in_the_golden_temple_complex_in_Amritsar_06.jpg" target="_blank" rel="noopener">Kritzolina</a> (CC BY-SA 4.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-langar-roti-machine.jpg" alt="Automated chapati-making conveyor machine operated by volunteers at Guru ka Langar, Amritsar" loading="lazy" />
+            <figcaption><b>Automated roti-making machine in Langar:</b> High-capacity chapati conveyor machine operated by volunteers to keep up with ~100,000 daily meals at Guru ka Langar, Amritsar. Photo: <a href="https://www.flickr.com/photos/bombman/8728204980" target="_blank" rel="noopener">BOMBMAN</a> (CC BY 2.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-sisganj-delhi.jpg" alt="Exterior of Gurdwara Sis Ganj Sahib and its marble entrance gate along Chandni Chowk, Delhi" loading="lazy" />
+            <figcaption><b>Gurdwara Sis Ganj Sahib, Delhi:</b> Historic Gurdwara in Chandni Chowk, Delhi &mdash; where continuous daily Langar brings people of every faith and background together across India. Photo: <a href="https://commons.wikimedia.org/wiki/File:Gurdwara_Sis_Ganj_Sahib_Complex_-_Chandni_Chowk_Road_-_Delhi_2014-05-13_3492.JPG" target="_blank" rel="noopener">Biswarup Ganguly</a> (CC BY 3.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-sisganj-langar.jpg" alt="Community members and volunteers rolling rotis side by side in the Langar kitchen at Gurdwara Sis Ganj Sahib, Delhi" loading="lazy" />
+            <figcaption><b>Langar kitchen at Gurdwara Sis Ganj Sahib, Delhi:</b> People from every background rolling rotis side by side in Delhi&rsquo;s daily Langar &mdash; one community sharing the work and the meal. Photo: <a href="https://commons.wikimedia.org/wiki/File:Volunteers_at_langar_kitchen_Gurdwara_Sis_Ganj_Delhi.jpg" target="_blank" rel="noopener">Hari Singh</a> (CC BY 2.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-dubai-gurdwara.jpg" alt="Guru Nanak Darbar Gurdwara in Jebel Ali Village, Dubai, UAE" loading="lazy" />
+            <figcaption><b>Guru Nanak Darbar Gurdwara, Dubai (UAE):</b> Serving daily Langar and bringing communities of every faith and nation together across the Middle East. Photo: <a href="https://commons.wikimedia.org/wiki/File:Gurunanak_Darbar_Dubai,_Jebel_Ali_Village.jpg" target="_blank" rel="noopener">Jpbowen</a> (CC BY-SA 4.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-uk-gurdwara-langar.jpg" alt="Leamington Spa and Warwick Gurdwara Sahib in the United Kingdom" loading="lazy" />
+            <figcaption><b>Gurdwara Sahib, United Kingdom:</b> Leamington Spa &amp; Warwick Gurdwara Sahib &mdash; one of hundreds of UK Gurdwaras where people of every background share free daily Langar as a normal part of community life. Photo: <a href="https://www.flickr.com/photos/31917220@N07/4458259386" target="_blank" rel="noopener">lydia_shiningbrightly</a> (CC BY 2.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-uk-langar.jpg" alt="Sikh volunteers serving free Langar meals and hot drinks in London, United Kingdom" loading="lazy" />
+            <figcaption><b>Langar seva in London, United Kingdom:</b> Sikh volunteers sharing warm meals and hot drinks with neighbours across London &mdash; carrying the spirit of one human family onto city streets around the world. Photo: <a href="https://commons.wikimedia.org/w/index.php?curid=70188579" target="_blank" rel="noopener">Englishseva</a> (CC BY-SA 4.0).</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/real-world-gurdwara-langar.jpg" alt="Guru Nanak Sikh Gurdwara in Delta-Surrey, Canada" loading="lazy" />
+            <figcaption><b>Guru Nanak Sikh Gurdwara, Delta-Surrey, Canada:</b> Part of a worldwide network of Gurdwaras on every continent where Langar and one-community belonging happen every single day. Photo: <a href="https://commons.wikimedia.org/wiki/File:Guru_Nanak_Gurdwara_Delta-Surrey_(2010).jpg" target="_blank" rel="noopener">Leoboudv</a> (CC BY-SA 3.0).</figcaption>
+          </figure>
+        </div>
       </section>
 
       <!-- ======================= AKAL TAKHT ======================= -->

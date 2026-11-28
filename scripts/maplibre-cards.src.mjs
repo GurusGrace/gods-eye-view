@@ -60,7 +60,22 @@ const SITE_PANEL_LAYERS = new Set([
   'local-datacenters', 'local-dams',
 ]);
 const FACILITY_LAYERS = new Set(['local-hospitals', 'local-overture-healthcare', 'local-caregap-hazard']);
+const BANNER_LAYERS = new Set([
+  'live-fires',
+  'local-hospitals',
+  'local-overture-healthcare',
+  'local-caregap-hazard',
+]);
 const NOT_REPORTED = 'Not reported';
+
+function decodeEntities(text) {
+  return String(text ?? '')
+    .replace(/&lt;=/g, '<=')
+    .replace(/&gt;=/g, '>=')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
 
 /* ---------------- pure helpers (same behaviour as localGeojsonCore.js) --- */
 function cleanLabel(value) {
@@ -235,6 +250,105 @@ export function cardFor(rawProps, layerId) {
   return { title, lines, layerName: layerTitle(layerId) };
 }
 
+function fireFrpValue(props) {
+  const direct = Number(props.frp ?? props.FRP);
+  if (Number.isFinite(direct)) return direct;
+  const match = String(props.detail ?? '').match(/FRP[:\s]+([\d.]+)\s*MW/i);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+/**
+ * Minimal tactical banner summary for fire & health/CareGap hazard layers.
+ * Returns null for all other layers so they keep their full card & media.
+ */
+export function bannerSummaryFor(rawProps, layerId) {
+  if (!BANNER_LAYERS.has(layerId)) return null;
+  const props = normaliseProperties(rawProps);
+  const title = featureLabel(props, layerId);
+  const foot = 'Full intel & routing on left panel';
+
+  if (layerId === 'live-fires') {
+    const frp = fireFrpValue(props);
+    if (frp === null) {
+      return {
+        title,
+        severityLabel: 'FRP Not reported',
+        severityTone: 'info',
+        reason: 'Satellite thermal detection — fire intensity not reported.',
+        foot,
+      };
+    }
+    if (frp >= 45) {
+      return {
+        title,
+        severityLabel: 'High · ≥45 MW',
+        severityTone: 'high',
+        reason: 'Intense thermal anomaly — possible wildfire/biomass fire.',
+        foot,
+      };
+    }
+    if (frp >= 12) {
+      return {
+        title,
+        severityLabel: 'Moderate · 12–45 MW',
+        severityTone: 'med',
+        reason: 'Moderate heat — brush, crop/stubble, or wildfire.',
+        foot,
+      };
+    }
+    return {
+      title,
+      severityLabel: 'Low · <12 MW',
+      severityTone: 'low',
+      reason: 'Low heat — minor burn, industrial/kiln, or flare.',
+      foot,
+    };
+  }
+
+  if (layerId === 'local-caregap-hazard') {
+    const popupLines = caregapPopupLines(props, layerId).map(decodeEntities);
+    const reasonLine = popupLines.find((l) => l.startsWith('Reason: '));
+    const sevNum = Number(props.severity);
+    const bandRaw = cleanLabel(props.risk_band);
+    const bandLower = bandRaw.toLowerCase();
+    let severityTone = 'info';
+    if (/high|crit|severe|elevated/.test(bandLower) || (Number.isFinite(sevNum) && sevNum >= 0.7)) {
+      severityTone = 'high';
+    } else if (/med|mod/.test(bandLower) || (Number.isFinite(sevNum) && sevNum >= 0.35)) {
+      severityTone = 'med';
+    } else if (bandRaw || Number.isFinite(sevNum)) {
+      severityTone = 'low';
+    }
+    const sevPart = bandRaw || (Number.isFinite(sevNum) ? `Severity ${sevNum.toFixed(2)}` : 'Exposure');
+    const severityLabel = decodeEntities(`${sevPart} · model estimate`);
+    const hazardKm = Number(props.hazard_km);
+    const fallbackReason = props.hazard
+      ? `Modeled proximity to ${props.hazard}${Number.isFinite(hazardKm) ? ` (${hazardKm.toFixed(1)} km)` : ''} — model estimate.`
+      : 'Modeled hazard exposure estimate — operational status unknown.';
+    const reason = clampLine(decodeEntities(reasonLine ? reasonLine.slice('Reason: '.length) : fallbackReason), 120);
+    return { title, severityLabel, severityTone, reason, foot };
+  }
+
+  // local-hospitals / local-overture-healthcare
+  const tags = props.tags || {};
+  const category = firstClean([tags.healthcare, props.healthcare, tags.amenity, props.amenity, props.category])
+    .replace(/_/g, ' ') || 'Health facility';
+  const sourceLabel = layerId === 'local-overture-healthcare'
+    ? (cleanLabel(props.source) || 'Overture Places')
+    : 'HDX / OSM';
+  return {
+    title,
+    severityLabel: `${category} · ${sourceLabel}`,
+    severityTone: 'info',
+    reason: 'Operation/capacity not verified.',
+    foot,
+  };
+}
+
 /* ---------------- DOM card + map wiring --------------------------------- */
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -245,22 +359,37 @@ function linkify(text) {
 }
 
 const CSS = `
-#poi-card{position:absolute;z-index:35;width:min(330px,calc(100vw - 24px));pointer-events:auto;
-  background:linear-gradient(165deg,rgba(26,20,10,.96),rgba(10,8,5,.97));border:1px solid rgba(255,206,120,.45);
-  border-radius:14px;box-shadow:0 18px 56px rgba(0,0,0,.65),0 0 36px rgba(255,190,90,.14);color:#f1e7d4;
-  font:12px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;padding:11px 13px 10px;transform:translate(-50%,calc(-100% - 18px))}
+#poi-card{position:absolute;z-index:35;width:min(268px,calc(100vw - 24px));pointer-events:auto;
+  background:linear-gradient(165deg,rgba(11,17,28,.93),rgba(6,10,17,.96));
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,214,140,.35);border-radius:12px;
+  box-shadow:0 16px 40px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.04) inset;
+  color:#e8edf5;font:12px/1.42 system-ui,-apple-system,'Segoe UI',sans-serif;
+  padding:10px 12px 9px;transform:translate(-50%,calc(-100% - 16px))}
 #poi-card[hidden]{display:none}
-#poi-card h3{margin:0 18px 2px 0;font:600 14.5px/1.3 Georgia,'Times New Roman',serif;color:#ffd98f}
-#poi-card .lyr{font-size:9.5px;letter-spacing:1.2px;text-transform:uppercase;color:rgba(255,214,140,.7);margin-bottom:6px}
+#poi-card h3{margin:0 22px 4px 0;font:600 13.5px/1.28 system-ui,-apple-system,'Segoe UI',sans-serif;color:#f5e6c4;letter-spacing:.1px}
+#poi-card .lyr{font-size:9.5px;letter-spacing:1.1px;text-transform:uppercase;color:rgba(255,214,140,.68);margin-bottom:6px}
+#poi-card .sev{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
+  font:600 10.5px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.2px;margin:2px 0 6px;border:1px solid transparent}
+#poi-card .sev.high{background:rgba(220,38,38,.2);color:#fca5a5;border-color:rgba(248,113,113,.45)}
+#poi-card .sev.med{background:rgba(217,119,6,.2);color:#fcd34d;border-color:rgba(251,191,36,.45)}
+#poi-card .sev.low{background:rgba(56,189,248,.16);color:#bae6fd;border-color:rgba(125,211,252,.38)}
+#poi-card .sev.info{background:rgba(16,185,129,.17);color:#a7f3d0;border-color:rgba(52,211,153,.4)}
+#poi-card .reason{margin:0;color:#cbd5e1;font-size:11.5px;line-height:1.4;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#poi-card .foot{margin-top:7px;padding-top:5px;border-top:1px solid rgba(255,214,140,.14);
+  font-size:10px;letter-spacing:.25px;color:rgba(255,214,140,.78)}
 #poi-card ul{margin:0;padding:0;list-style:none}
-#poi-card li{padding:2px 0;border-bottom:1px solid rgba(255,210,140,.08)}
+#poi-card li{padding:2px 0;border-bottom:1px solid rgba(255,214,140,.08)}
 #poi-card li:last-child{border-bottom:0}
-#poi-card a{color:#ffcf7a}
-#poi-card .x{position:absolute;top:6px;right:8px;width:22px;height:22px;border:0;border-radius:50%;
-  background:rgba(0,0,0,.4);color:#ffe6b0;cursor:pointer;font-size:14px;line-height:1}
-#poi-card .co{margin-top:6px;font-size:10.5px;color:#cbb994}
+#poi-card a{color:#ffd584}
+#poi-card .x{position:absolute;top:7px;right:8px;width:20px;height:20px;border:1px solid rgba(255,255,255,.1);
+  border-radius:50%;background:rgba(255,255,255,.06);color:rgba(245,230,196,.8);cursor:pointer;
+  font-size:13px;line-height:1;display:grid;place-items:center;padding:0}
+#poi-card .x:hover{background:rgba(255,214,140,.18);color:#fff}
+#poi-card .co{margin-top:6px;font-size:10.5px;color:#9fb0c4}
 #poi-card .n2yo span{color:#9fb3c4}
-#poi-card .media img{width:100%;margin-top:6px;border-radius:8px;border:1px solid rgba(255,214,140,.35)}`;
+#poi-card .media img{width:100%;margin-top:6px;border-radius:8px;border:1px solid rgba(255,214,140,.3)}`;
 
 function layerIdFrom(styleLayerId) {
   const extra = typeof window !== 'undefined' ? window.__pickLayers : null;
@@ -367,18 +496,34 @@ export function attachCards(map) {
     }
 
     const layerId = layerIdFrom(hit.layer.id);
-    const { title, lines, layerName } = cardFor(hit.properties || {}, layerId);
+    const banner = bannerSummaryFor(hit.properties || {}, layerId);
     const more = hits.length > 1 ? `<div class="co">${hits.length - 1} more record(s) under the pointer - zoom in to separate.</div>` : '';
-    card.innerHTML = `<button class="x" type="button" aria-label="Close">x</button>
-      <h3>${esc(title)}</h3><div class="lyr">${esc(layerName)}</div>
-      <ul>${lines.map((l) => `<li>${linkify(l)}</li>`).join('')}</ul>${more}`;
-    card.querySelector('.x').addEventListener('click', (ev) => { ev.stopPropagation(); close(); });
-    attachMedia(card, normaliseProperties(hit.properties || {}), layerId,
-      hit.geometry?.type === 'Point' ? hit.geometry.coordinates : null);
-    anchor = coords;
-    card.hidden = false;
-    place();
-    window.__poiCardLast = { layerId, title, lines };
+    if (banner) {
+      stopMedia(card);
+      card.innerHTML = `<button class="x" type="button" aria-label="Close">&times;</button>
+        <h3>${esc(banner.title)}</h3>
+        <div class="sev ${esc(banner.severityTone)}">${esc(banner.severityLabel)}</div>
+        <p class="reason">${esc(banner.reason)}</p>
+        ${more}
+        <div class="foot">${esc(banner.foot)}</div>`;
+      card.querySelector('.x').addEventListener('click', (ev) => { ev.stopPropagation(); close(); });
+      anchor = coords;
+      card.hidden = false;
+      place();
+      window.__poiCardLast = { layerId, title: banner.title, banner };
+    } else {
+      const { title, lines, layerName } = cardFor(hit.properties || {}, layerId);
+      card.innerHTML = `<button class="x" type="button" aria-label="Close">&times;</button>
+        <h3>${esc(title)}</h3><div class="lyr">${esc(layerName)}</div>
+        <ul>${lines.map((l) => `<li>${linkify(l)}</li>`).join('')}</ul>${more}`;
+      card.querySelector('.x').addEventListener('click', (ev) => { ev.stopPropagation(); close(); });
+      attachMedia(card, normaliseProperties(hit.properties || {}), layerId,
+        hit.geometry?.type === 'Point' ? hit.geometry.coordinates : null);
+      anchor = coords;
+      card.hidden = false;
+      place();
+      window.__poiCardLast = { layerId, title, lines };
+    }
   });
 
   map.on('mousemove', (e) => {
@@ -388,7 +533,7 @@ export function attachCards(map) {
     map.getCanvas().style.cursor = hit ? 'pointer' : '';
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  window.__poiCards = { cardFor, close };
+  window.__poiCards = { cardFor, bannerSummaryFor, close };
 }
 
 (function waitForMap(tries = 0) {

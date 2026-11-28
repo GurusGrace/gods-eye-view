@@ -35413,6 +35413,8 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
     e.preventDefault();
     contextLost++;
     contextIsLost = true;
+    pictureConfirmed = false;
+    pixStats = null;
     console.warn("[photoreal] WebGL context lost");
   });
   renderer.domElement.addEventListener("webglcontextrestored", () => {
@@ -35428,21 +35430,20 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
   const tiles = new Yt("https://tile.googleapis.com/v1/3dtiles/root.json");
   tiles.registerPlugin(new u({ apiToken: key }));
   const errorTargetFor = (distanceM) => {
-    if (!Number.isFinite(distanceM)) return 42;
-    if (distanceM < 1200) return 10;
-    if (distanceM < 4e3) return 12;
-    if (distanceM < 12e3) return 16;
-    if (distanceM < 3e4) return 24;
-    return 42;
+    if (!Number.isFinite(distanceM)) return 24;
+    if (distanceM < 1500) return 12;
+    if (distanceM < 6e3) return 15;
+    if (distanceM < 2e4) return 18;
+    return 24;
   };
-  tiles.errorTarget = 8;
-  const cacheBytes = Math.max(64, Math.min(512, Number(cacheMB) || 128)) * 1024 * 1024;
-  const closeCacheBytes = Math.min(512, Math.max(256, cacheBytes / 1048576 * 2)) * 1024 * 1024;
+  tiles.errorTarget = 24;
+  tiles.errorThreshold = 60;
+  const maxBytesSize = Math.max(80, Math.min(192, Number(cacheMB) || 112)) * 1024 * 1024;
   if (tiles.lruCache) {
-    tiles.lruCache.minSize = 500;
-    tiles.lruCache.maxSize = 1200;
-    tiles.lruCache.minBytesSize = Math.round(cacheBytes * 0.7);
-    tiles.lruCache.maxBytesSize = cacheBytes;
+    tiles.lruCache.minSize = 320;
+    tiles.lruCache.maxSize = 800;
+    tiles.lruCache.maxBytesSize = maxBytesSize;
+    tiles.lruCache.minBytesSize = Math.round(maxBytesSize * 0.75);
     tiles.lruCache.unloadPercent = 0.02;
   }
   tiles.loadAncestors = true;
@@ -35452,6 +35453,7 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
   tiles.group.rotation.x = rotQ === null ? 0 : Number(rotQ) * Math.PI / 180;
   scene.add(tiles.group);
   tiles.setCamera(camera);
+  tiles.setResolutionFromRenderer(camera, renderer);
   const resize = () => {
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
@@ -35468,14 +35470,7 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
     last = { lat, lon, distance, bearing, pitch };
     const d = Math.min(Math.max(distance, 8), 14e4);
     const et2 = errorTargetFor(distance);
-    if (et2 !== tiles.errorTarget) tiles.errorTarget = et2;
-    if (tiles.lruCache) {
-      const wantBytes = distance < 3500 ? closeCacheBytes : cacheBytes;
-      if (tiles.lruCache.maxBytesSize !== wantBytes) {
-        tiles.lruCache.maxBytesSize = wantBytes;
-        tiles.lruCache.minBytesSize = Math.round(wantBytes * 0.7);
-      }
-    }
+    if (Math.abs(et2 - tiles.errorTarget) >= 4) tiles.errorTarget = et2;
     const ground = ecef(lat, lon, 0);
     const { up, east, north } = enu(lat, lon);
     const b2 = bearing * Math.PI / 180;
@@ -35494,10 +35489,22 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
   };
   setView(31.62, 74.8765, 26e3, 30, 58);
   let running = false;
-  let lastFrame = 0;
+  let lastRenderTs = 0;
   let frames = 0;
-  let lastPixels = null;
   let pixStats = null;
+  let pictureConfirmed = false;
+  const resetPictureCheck = () => {
+    pictureConfirmed = false;
+    pixStats = null;
+  };
+  const hasPicture = () => {
+    if (pictureConfirmed) return true;
+    if (!pixStats || pixStats.error) return false;
+    if (pixStats.opaqueFraction < 0.9) return false;
+    if (pixStats.lumaStd < 12) return false;
+    if (pixStats.blueFraction > 0.7 && pixStats.lumaStd < 18) return false;
+    return true;
+  };
   const sampleFrame = () => {
     try {
       const gl = renderer.getContext();
@@ -35506,7 +35513,7 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
       const px = new Uint8Array(4);
       let opaque = 0, blueish = 0, n2 = 0;
       const lumas = [];
-      const grid = [0.1, 0.3, 0.5, 0.7, 0.9];
+      const grid = [0.2, 0.5, 0.8];
       for (const fx of grid) {
         for (const fy of grid) {
           gl.readPixels(Math.floor(w3 * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -35530,17 +35537,10 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
       pixStats = { error: String(e && e.message || e).slice(0, 90) };
     }
   };
-  const MIN_FRAME_MS = 33;
-  const animate = (now) => {
-    requestAnimationFrame(animate);
-    if (!running) return;
-    if (container.style.visibility === "hidden") return;
-    if (last.distance > 14e4) return;
-    if (now - lastFrame < MIN_FRAME_MS) return;
-    lastFrame = now;
+  const ensureContext = () => {
     if (contextLostNow()) {
       contextIsLost = true;
-      return;
+      return false;
     }
     if (contextIsLost) {
       contextIsLost = false;
@@ -35551,10 +35551,38 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
       }
       if (!tiles.group.parent) scene.add(tiles.group);
     }
+    return true;
+  };
+  const maybeSamplePicture = () => {
+    if (!pictureConfirmed && frames % 15 === 0) {
+      sampleFrame();
+      if (hasPicture()) pictureConfirmed = true;
+    }
+  };
+  const canRender = () => running && container.style.visibility !== "hidden" && last.distance <= 14e4;
+  const renderNow = () => {
+    if (!canRender()) return;
+    const now = performance.now();
+    if (now - lastRenderTs < 16) return;
+    if (!ensureContext()) return;
+    lastRenderTs = now;
     tiles.update();
     renderer.render(scene, camera);
     frames++;
-    if (frames % 20 === 0) sampleFrame();
+    maybeSamplePicture();
+  };
+  const animate = (now) => {
+    requestAnimationFrame(animate);
+    if (!canRender()) return;
+    const streaming = tiles.stats.downloading > 0 || tiles.stats.parsing > 0 || tiles.stats.queued > 0;
+    if (!streaming && pictureConfirmed) return;
+    if (now - lastRenderTs < 50) return;
+    if (!ensureContext()) return;
+    lastRenderTs = now;
+    tiles.update();
+    renderer.render(scene, camera);
+    frames++;
+    maybeSamplePicture();
   };
   requestAnimationFrame(animate);
   if (new URLSearchParams(location.search).get("debug3d") === "1") {
@@ -35598,32 +35626,15 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
   }
   return {
     setView,
+    renderNow,
     resize,
-    /* True once real 3D geometry has been added to the scene. The map keeps
-     * its raster imagery visible until then, so the overlay never opens on a
-     * black or half-covered screen while tiles are still in flight. */
-    /* Ready = tiles for THIS view are in, not merely some tile from an
-     * earlier place: something visible and the load queue mostly drained. */
-    /* Readiness is "the 3D has a picture to show", NOT "every tile is in".
-     * loadProgress is 1 - loading/cached, so up close - where fine tiles keep
-     * streaming while you look - it plateaus far below 85 % and a strict
-     * threshold keeps the flat map on top for ever ("the 3D map just won't
-     * load"). Once several tiles are drawn the 3D world is real content. */
-    /* Does the 3D canvas hold a real picture? Tile bookkeeping says the tiles
-     * are in while the screen is still an empty navy void - Google's tileset
-     * does exactly that where it has no geometry for this level yet. */
-    hasPicture() {
-      if (!pixStats || pixStats.error) return false;
-      if (pixStats.opaqueFraction < 0.9) return false;
-      if (pixStats.lumaStd < 12) return false;
-      if (pixStats.blueFraction > 0.7 && pixStats.lumaStd < 18) return false;
-      return true;
-    },
+    hasPicture,
+    resetPictureCheck,
     isReady() {
       const v3 = tiles.visibleTiles.size;
       if (!v3) return false;
       if (tiles.loadProgress < 0.2 && v3 < 6) return false;
-      return this.hasPicture();
+      return hasPicture();
     },
     state() {
       const st2 = tiles.stats;
@@ -35640,6 +35651,7 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
         queued: st2.queued,
         errorTarget: tiles.errorTarget,
         pixels: pixStats,
+        pictureConfirmed,
         running,
         frames,
         contextLost,
@@ -35649,6 +35661,7 @@ function initPhotoreal(container, key, { fov: fov2 = 36.87, cacheMB = 128 } = {}
     },
     setEnabled(on) {
       running = on;
+      if (!on) resetPictureCheck();
     },
     destroy() {
       running = false;

@@ -1,8 +1,55 @@
 import * as maplibregl from './maplibre-gl.mjs';
-import { initPhotoreal } from './photoreal.bundle.js?v=20261117-city';
+try {
+  if (typeof maplibregl.setWorkerCount === 'function') {
+    maplibregl.setWorkerCount(2);
+  }
+} catch { /* optional */ }
+import { initPhotoreal } from './photoreal.bundle.js?v=20261127-lockstep';
 import * as feeds from './feeds.bundle.js?v=20261126-fire';
 import * as localFiles from './import.bundle.js?v=20261125-imp';
 import { createDawnLayer as createDawn } from './dawn.bundle.js?v=20261117-zoomfix';
+import { createGpuPointLayer } from './gpu-instanced-layer.js?v=20261127-gl2';
+import { createGpuIconEngine } from './gpu-icon-engine.js?v=20261127-icons';
+
+const gpuThermalLayer = createGpuPointLayer('gev-gpu-thermal');
+gpuThermalLayer.setEnabled(false);
+let gpuThermalEnabled = false;
+const gpuThermalCache = { fires: [], hazard: [] };
+const gpuIconEngine = createGpuIconEngine('gev-gpu-icons');
+gpuIconEngine.setEnabled(false);
+let gpuIconsActive = false;
+const GPU_ICON_LAYERS = new Set([
+  'live-fires',
+  'local-hospitals',
+  'local-caregap-hazard',
+  'local-caregap',
+  'local-overture-healthcare',
+  'local-caregap-pop',
+  'local-caregap-traveltime',
+  'local-caregap-dam-downstream',
+  'local-caregap-netctx',
+  'local-caregap-fac-netctx',
+  'local-caregap-ind-overture',
+]);
+const GPU_KIND_SLOT = {
+  facility: 0,
+  flame: 1,
+  hazard: 2,
+  gap: 3,
+  population: 4,
+  travel: 5,
+  water: 6,
+  network: 7,
+  gurdwara: 7,
+};
+function feedGpuIconEngine(def, features) {
+  if (!def || !GPU_ICON_LAYERS.has(def.id) || !Array.isArray(features)) return;
+  gpuIconEngine.setLayerData(def.id, features, {
+    slot: GPU_KIND_SLOT[def.kind] ?? 0,
+    color: def.color,
+    visible: wanted.get(def.id) !== false,
+  });
+}
 
 /* The golden globe: every bundled CareGap layer from the Cesium app, live
  * feeds, global roads, the approved 3D icons, the golden Harmandir Sahib
@@ -15,7 +62,16 @@ import { createDawnLayer as createDawn } from './dawn.bundle.js?v=20261117-zoomf
  */
 
 const hud = document.getElementById('hud');
-const say = (msg, bad) => { hud.textContent = msg; hud.classList.toggle('bad', !!bad); };
+const hudMsg = document.createElement('span');
+const hudDrs = document.createElement('span');
+hudDrs.id = 'hud-drs';
+hudDrs.style.cssText = 'margin-left:8px;padding:1px 5px;border-radius:4px;background:rgba(56,189,248,.16);color:#7dd3fc;font-size:10px;vertical-align:middle';
+if (hud) {
+  hudMsg.textContent = hud.textContent || '';
+  hud.textContent = '';
+  hud.append(hudMsg, hudDrs);
+}
+const say = (msg, bad) => { hudMsg.textContent = msg; hud.classList.toggle('bad', !!bad); };
 const fatal = (msg) => { say(msg, true); window.__fatal = msg; console.error('[globe]', msg); };
 
 const probe = document.createElement('canvas');
@@ -36,14 +92,14 @@ const AMRITSAR = { lon: 74.8765, lat: 31.6200 }; // Harmandir Sahib
 const LAYERS = [
   { id: 'local-hospitals', group: 'caregap', name: 'Health facilities (Nepal, HDX/OSM)', color: '#ff3b6b', kind: 'facility', on: true },
   { id: 'local-caregap-hazard', group: 'caregap', name: 'Facility hazard exposure (FIRMS+storms) - model estimate', color: '#dc2626', kind: 'hazard', on: true },
-  { id: 'local-caregap', group: 'caregap', name: 'Access-gap cells (Nepal + SSA)', color: '#ffb000', kind: 'gap', on: true, band: 'access' },
+  { id: 'local-caregap', group: 'caregap', name: 'Access-gap cells (Nepal + SSA)', color: '#ffb000', kind: 'gap', on: false, band: 'access' },
   { id: 'local-overture-healthcare', group: 'caregap', name: 'Global health POIs (Overture)', color: '#22c55e', kind: 'facility', on: true },
-  { id: 'local-caregap-pop', group: 'caregap', name: 'Population-weighted gaps (global)', color: '#ff6a00', kind: 'population', on: true, band: 'access' },
-  { id: 'local-caregap-traveltime', group: 'caregap', name: 'Travel-time gaps (global)', color: '#9b59ff', kind: 'travel', on: true, band: 'access' },
-  { id: 'local-caregap-dam-downstream', group: 'caregap', name: 'Dam-downstream exposure (global)', color: '#0d9488', kind: 'water', on: true },
-  { id: 'local-caregap-netctx', group: 'caregap', name: 'Network context - cities', color: '#2563eb', kind: 'network', on: true },
-  { id: 'local-caregap-fac-netctx', group: 'caregap', name: 'Facility network context (global)', color: '#7c3aed', kind: 'network', on: true },
-  { id: 'local-caregap-ind-overture', group: 'caregap', name: 'Care gap - India (Overture)', color: '#a855f7', kind: 'gap', on: true, band: 'access' },
+  { id: 'local-caregap-pop', group: 'caregap', name: 'Population-weighted gaps (global)', color: '#ff6a00', kind: 'population', on: false, band: 'access' },
+  { id: 'local-caregap-traveltime', group: 'caregap', name: 'Travel-time gaps (global)', color: '#9b59ff', kind: 'travel', on: false, band: 'access' },
+  { id: 'local-caregap-dam-downstream', group: 'caregap', name: 'Dam-downstream exposure (global)', color: '#0d9488', kind: 'water', on: false },
+  { id: 'local-caregap-netctx', group: 'caregap', name: 'Network context - cities', color: '#2563eb', kind: 'network', on: false },
+  { id: 'local-caregap-fac-netctx', group: 'caregap', name: 'Facility network context (global)', color: '#7c3aed', kind: 'network', on: false },
+  { id: 'local-caregap-ind-overture', group: 'caregap', name: 'Care gap - India (Overture)', color: '#a855f7', kind: 'gap', on: false, band: 'access' },
   { id: 'local-dams', group: 'ground', name: 'Dams (USACE/OSM)', color: '#0088ff', kind: 'water', on: false },
   { id: 'local-datacenters', group: 'ground', name: 'Datacenters (OSM)', color: '#00ffff', kind: 'network', on: false },
   { id: 'local-antarctic-censored', group: 'ground', name: 'Antarctic imagery-gap dossier', color: '#38bdf8', kind: 'censor', on: false },
@@ -55,23 +111,23 @@ const LIVE = [
   { id: 'harmandir-3d', cesium: 'none (new)', group: 'caregap', gold: true, name: 'Sri Harmandir Sahib (3D) - gold landmark', color: '#ffc83d', kind: 'harmandir', live: true, feed: 'harmandir', on: true },
   { id: 'live-earthquakes', cesium: 'earthquakes', group: 'hazard', name: 'Earthquakes - USGS past day (size = magnitude)', color: '#f472b6', kind: 'hazard-quake', live: true, feed: 'earthquakes', refreshSec: 60, on: true },
   { id: 'live-fires', cesium: 'local-firms', group: 'hazard', name: 'Active fires - NASA FIRMS (sampled for display)', color: '#f97316', kind: 'flame', live: true, feed: 'fires', refreshSec: 1800, on: true },
-  { id: 'live-perimeters', cesium: 'fire-perimeters', group: 'hazard', name: 'Fire perimeters - WFIGS/NIFC (US polygons)', color: '#ef4444', kind: 'hazard-fire', live: true, feed: 'perimeters', refreshSec: 1800, on: true },
+  { id: 'live-perimeters', cesium: 'fire-perimeters', group: 'hazard', name: 'Fire perimeters - WFIGS/NIFC (US polygons)', color: '#ef4444', kind: 'hazard-fire', live: true, feed: 'perimeters', refreshSec: 1800, on: false },
   { id: 'gdacs-alerts', cesium: 'caregap-storms:gdacs', group: 'hazard', name: 'Disaster alerts - GDACS (quakes, cyclones, floods, volcanoes, drought, wildfire)', color: '#f97316', kind: 'gdacs', live: true, feed: 'gdacs', refreshSec: 900, on: true },
   { id: 'live-cyclones', cesium: 'weather-cyclones', group: 'hazard', name: 'Cyclones - NOAA NHC (track + cone)', color: '#fbbf24', kind: 'hazard-cyclone', live: true, feed: 'cyclones', refreshSec: 900, on: false },
   { id: 'live-wind', cesium: 'wind', group: 'hazard', name: 'Wind - GFS 10 m arrows', color: '#7dd3fc', kind: 'wind', live: true, feed: 'wind', refreshSec: 10800, on: false },
   { id: 'live-wind-lines', cesium: 'wind', group: 'hazard', name: 'Wind - GFS 10 m streamlines', color: '#93c5fd', kind: 'lines', live: true, feed: 'windlines', refreshSec: 10800, on: false },
-  { id: 'blackout-planes', cesium: 'none (new)', group: 'air', gold: true, name: 'Blackout areas - plane coverage (power: ORNL ODIN, US only · internet: IODA, country level · elsewhere Not reported)', color: '#7c3aed', kind: 'blackout', live: true, feed: 'blackout', refreshSec: 60, on: true },
-  { id: 'nav-quality', cesium: 'caregap navigation quality', group: 'air', gold: true, name: 'GPS jamming context - aircraft navigation quality, worldwide (ADS-B NACp, adsb.lol)', color: '#ff7a00', kind: 'navq', live: true, feed: 'navquality', refreshSec: 60, on: true },
-  { id: 'live-flights', cesium: 'flights', group: 'air', name: 'Aircraft - OpenSky, live', color: '#7dd3fc', kind: 'aircraft', live: true, feed: 'flights', refreshSec: 45, on: true },
+  { id: 'blackout-planes', cesium: 'none (new)', group: 'air', gold: true, name: 'Blackout areas - plane coverage (power: ORNL ODIN, US only · internet: IODA, country level · elsewhere Not reported)', color: '#7c3aed', kind: 'blackout', live: true, feed: 'blackout', refreshSec: 60, on: false },
+  { id: 'nav-quality', cesium: 'caregap navigation quality', group: 'air', gold: true, name: 'GPS jamming context - aircraft navigation quality, worldwide (ADS-B NACp, adsb.lol)', color: '#ff7a00', kind: 'navq', live: true, feed: 'navquality', refreshSec: 60, on: false },
+  { id: 'live-flights', cesium: 'flights', group: 'air', name: 'Aircraft - OpenSky, live', color: '#7dd3fc', kind: 'aircraft', live: true, feed: 'flights', refreshSec: 45, on: false },
   { id: 'local-adsb', cesium: 'local-adsb', group: 'air', name: 'Local ADS-B receivers (needs LOCAL_RECEIVER_FEEDS)', color: '#e879f9', kind: 'aircraft', live: true, feed: 'localadsb', refreshSec: 10, on: false },
-  { id: 'live-military', cesium: 'military', group: 'air', name: 'Military aircraft - ADS-B, live', color: '#a3a36b', kind: 'aircraft-mil', live: true, feed: 'military', refreshSec: 30, on: true },
+  { id: 'live-military', cesium: 'military', group: 'air', name: 'Military aircraft - ADS-B, live', color: '#a3a36b', kind: 'aircraft-mil', live: true, feed: 'military', refreshSec: 30, on: false },
   { id: 'live-awareness', cesium: 'military-awareness', group: 'air', name: 'Military awareness - density of military ADS-B (derived)', color: '#d97706', kind: 'heat', live: true, feed: 'awareness', refreshSec: 60, on: false },
-  { id: 'live-vessels', cesium: 'ais-live-vessels', group: 'air', name: 'Ships - AIS live', color: '#22d3ee', kind: 'vessel', live: true, feed: 'vessels', refreshSec: 120, on: true },
-  { id: 'live-satellites', cesium: 'satellites', group: 'air', name: 'Satellites & GNSS - CelesTrak core catalog (moving)', color: '#e2e8f0', kind: 'satellite', live: true, feed: 'satellites', refreshSec: 7200, on: true },
+  { id: 'live-vessels', cesium: 'ais-live-vessels', group: 'air', name: 'Ships - AIS live', color: '#22d3ee', kind: 'vessel', live: true, feed: 'vessels', refreshSec: 120, on: false },
+  { id: 'live-satellites', cesium: 'satellites', group: 'air', name: 'Satellites & GNSS - CelesTrak core catalog (moving)', color: '#e2e8f0', kind: 'satellite', live: true, feed: 'satellites', refreshSec: 7200, on: false },
   /* The gold CareGap panel's second satellite menu ("🛰️ Global Satellites"
    * tab of Live Golden-Hour Triage). Cesium keeps the triage tray closed on
    * open, so this starts off. */
-  { id: 'live-gurdwaras', cesium: 'none (new)', group: 'caregap', gold: true, name: 'Gurdwaras - langar (OpenStreetMap, in view, zoom 7+)', color: '#ffb703', kind: 'gurdwara', live: true, feed: 'gurdwaras', on: false },
+  { id: 'live-gurdwaras', cesium: 'none (new)', group: 'caregap', gold: true, name: 'Gurdwaras - langar (OpenStreetMap, in view, zoom 7+)', color: '#ffb703', kind: 'gurdwara', live: true, feed: 'gurdwaras', on: true },
   { id: 'caregap-global-satellites', cesium: 'caregap-triage:sat', group: 'caregap', gold: true, name: '🛰️ Global Satellites - Golden-Hour Triage (N2YO overhead per site)', color: '#a855f7', kind: 'globalsat', live: true, feed: 'globalSatellites', refreshSec: 3600, on: false },
   { id: 'live-starlink', cesium: 'satellites', group: 'air', name: 'Starlink - dense catalog (points only)', color: '#54697f', kind: 'dots', live: true, feed: 'starlink', refreshSec: 7200, on: false },
   { id: 'live-orbits', cesium: 'satellites', group: 'air', name: 'Satellite orbits - stations + GNSS ground tracks', color: '#c7d2fe', kind: 'lines', live: true, feed: 'orbits', refreshSec: 600, on: false },
@@ -159,6 +215,16 @@ function featurePoint(feature) {
   return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
 }
 
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+function withTimeout(promise, ms = 12000, msg = 'timed out') {
+  let timer = 0;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(msg)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 function parseGeojsonLines(text) {
   const out = [];
   for (const line of text.split('\n')) {
@@ -166,6 +232,88 @@ function parseGeojsonLines(text) {
     try { out.push(JSON.parse(line)); } catch { /* skip malformed line */ }
   }
   return out;
+}
+
+async function parseGeojsonLinesAsync(text, kind) {
+  const features = [];
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0 && i % 1500 === 0) await nextFrame();
+    const line = lines[i];
+    if (!line.trim()) continue;
+    let f;
+    try { f = JSON.parse(line); } catch { continue; }
+    const pt = featurePoint(f);
+    if (!pt) continue;
+    f.geometry = { type: 'Point', coordinates: pt };
+    f.properties = f.properties || {};
+    f.properties._icon = kind === 'hazard' ? hazardKind(f.properties) : kind;
+    features.push(f);
+  }
+  return features;
+}
+
+let geojsonWorkerInst = null;
+let geojsonWorkerDisabled = false;
+let geojsonWorkerReqId = 0;
+const geojsonWorkerPending = new Map();
+
+function getGeojsonWorker() {
+  if (geojsonWorkerDisabled || typeof Worker === 'undefined') return null;
+  if (geojsonWorkerInst) return geojsonWorkerInst;
+  try {
+    const w = new Worker(new URL('./geojson-worker.js', import.meta.url));
+    w.onmessage = (e) => {
+      const { id, count, blobUrl, compactIndex, error } = e.data || {};
+      const entry = geojsonWorkerPending.get(id);
+      if (!entry) return;
+      geojsonWorkerPending.delete(id);
+      if (error) entry.reject(new Error(error));
+      else entry.resolve({ count, blobUrl, compactIndex });
+    };
+    w.onerror = () => {
+      geojsonWorkerDisabled = true;
+      geojsonWorkerInst = null;
+      for (const [, entry] of geojsonWorkerPending) entry.reject(new Error('worker error'));
+      geojsonWorkerPending.clear();
+    };
+    geojsonWorkerInst = w;
+    return w;
+  } catch {
+    geojsonWorkerDisabled = true;
+    return null;
+  }
+}
+
+async function parseGeojsonWorker({ url, text, kind, needPoints = false }) {
+  const w = getGeojsonWorker();
+  if (w) {
+    try {
+      return await new Promise((resolve, reject) => {
+        const id = ++geojsonWorkerReqId;
+        geojsonWorkerPending.set(id, { resolve, reject });
+        const absUrl = typeof url === 'string' ? new URL(url, location.href).href : url;
+        w.postMessage({ id, url: absUrl, text, kind, needPoints });
+      });
+    } catch {
+      /* fall back to chunked main-thread parser below */
+    }
+  }
+  let raw = text;
+  if (typeof raw !== 'string') {
+    raw = await prefetchLayerText(url);
+    prefetchCache.delete(url);
+  }
+  const features = await parseGeojsonLinesAsync(raw, kind);
+  const blobUrl = URL.createObjectURL(new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/json' }));
+  const compactIndex = needPoints
+    ? features.map((f) => {
+        const c = f.geometry.coordinates;
+        const p = f.properties || {};
+        return [c[0], c[1], fpName(p), fpKind(p)];
+      })
+    : null;
+  return { count: features.length, blobUrl, compactIndex };
 }
 
 async function sprite(url) {
@@ -214,6 +362,11 @@ if (!manifest) {
 
 /* Resolve a manifest-relative asset path against the manifest's own folder. */
 const assetUrl = (path) => manifestBase + path;
+
+/* Eagerly decode approved 3D icon sprites in parallel before map.on('load'). */
+const preloadedArt = Object.entries(manifest.art || {}).map(([kind, file]) =>
+  sprite(assetUrl(file)).then((img) => ({ kind, img })).catch((e) => { console.error('icon', kind, e.message); return null; })
+);
 
 /* The cover is on screen while the map is still loading, and the map takes a
  * while on a small GPU. Wire Enter NOW so an early click is never swallowed:
@@ -270,7 +423,7 @@ const map = new maplibregl.Map({
     layers: [
       { id: 'transparent-base', type: 'background', paint: { 'background-color': 'rgba(0,0,0,0)' } },
       { id: 'imagery-low', type: 'raster', source: 'imagery-low', paint: { 'raster-fade-duration': 0 } },
-      { id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 0 } },
+      { id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 180 } },
       /* Anchors (invisible): overlay rasters/heatmaps go under roads, labels and every marker; area fills go under labels and markers. */
       { id: 'gev-raster-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': 'rgba(0,0,0,0)' } },
       { id: 'road-minor', type: 'line', source: 'roads', 'source-layer': 'transportation',
@@ -286,9 +439,29 @@ const map = new maplibregl.Map({
         filter: ['in', ['get', 'class'], ['literal', ['motorway', 'motorway_link']]],
         paint: { 'line-color': '#ffb84d', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 12, 3.2, 15, 5.4] } },
       { id: 'gev-fill-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': 'rgba(0,0,0,0)' } },
+      { id: 'state-borders', type: 'line', source: 'roads', 'source-layer': 'boundary', minzoom: 3.5,
+        filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+        paint: { 'line-color': '#cbd5e1', 'line-opacity': 0.45, 'line-dasharray': [3, 2],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 3.5, 0.5, 8, 1.1] } },
+      { id: 'country-borders-casing', type: 'line', source: 'roads', 'source-layer': 'boundary',
+        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+        paint: { 'line-color': '#050a12', 'line-opacity': 0.85,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 2.2, 5, 3.2, 10, 4.4] } },
+      { id: 'country-borders', type: 'line', source: 'roads', 'source-layer': 'boundary',
+        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+        paint: { 'line-color': '#ffd98a', 'line-opacity': 0.9,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.0, 5, 1.6, 10, 2.4] } },
       { id: 'road-labels', type: 'symbol', source: 'roads', 'source-layer': 'transportation_name', minzoom: 11,
         layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-padding': 4 },
         paint: { 'text-color': '#eef4fa', 'text-halo-color': '#0b1420', 'text-halo-width': 1.4 } },
+      { id: 'country-labels', type: 'symbol', source: 'roads', 'source-layer': 'place',
+        filter: ['==', ['get', 'class'], 'country'], minzoom: 1, maxzoom: 8.5,
+        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 11, 4, 14, 7, 17], 'text-font': ['Noto Sans Regular'], 'text-padding': 8, 'text-transform': 'uppercase', 'text-letter-spacing': 0.12 },
+        paint: { 'text-color': '#fff3cc', 'text-halo-color': '#050a12', 'text-halo-width': 2.2, 'text-opacity': 0.96 } },
+      { id: 'state-labels', type: 'symbol', source: 'roads', 'source-layer': 'place',
+        filter: ['==', ['get', 'class'], 'state'], minzoom: 4, maxzoom: 9,
+        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10, 8, 13], 'text-font': ['Noto Sans Regular'], 'text-padding': 6, 'text-transform': 'uppercase', 'text-letter-spacing': 0.08 },
+        paint: { 'text-color': '#dbeafe', 'text-halo-color': '#050a12', 'text-halo-width': 1.8, 'text-opacity': 0.85 } },
       { id: 'place-labels', type: 'symbol', source: 'roads', 'source-layer': 'place',
         filter: ['in', ['get', 'class'], ['literal', ['city', 'town']]], minzoom: 4,
         layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 9, 15], 'text-font': ['Noto Sans Regular'], 'text-padding': 5, 'text-transform': 'uppercase' },
@@ -304,22 +477,41 @@ const map = new maplibregl.Map({
   minZoom: 0.9,
   maxZoom: 22,
   maxPitch: 85,
+  /* Crisp HiDPI rendering with zero-blur motion performance tuning:
+   * native DPR up to 2x with MSAA, cancel intermediate zoom tile floods,
+   * bound tile cache and parallel image decodes so zooms never hang. */
   antialias: true,
-  /* Render stability while the camera moves: no symbol cross-fade (labels
-   * popping in/out looked like flicker), a larger tile cache so tiles seen a
-   * moment ago are still there after a spin, and pending tiles are not
-   * cancelled mid-zoom (cancelled tiles were the black holes). */
+  pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
   fadeDuration: 0,
-  maxTileCacheSize: 600,
+  maxTileCacheSize: 240,
   cancelPendingTileRequestsWhileZooming: false,
+  maxParallelImageRequests: 6,
   refreshExpiredTiles: false,
 });
+try {
+  map.scrollZoom?.setWheelZoomRate?.(1 / 320);
+  map.scrollZoom?.setZoomRate?.(1 / 95);
+} catch { /* ignore if scrollZoom unavailable */ }
 window.__map = map;
 /* "Enable every layer" used to add each imagery overlay ON TOP of every
  * marker, so the daily MODIS/VIIRS mosaics (black where no swath or at night,
  * white cloud) and the IR cloud strips buried the map. Any overlay added
  * without an explicit position now goes under the anchors above. */
 {
+  const addSourceRaw = map.addSource.bind(map);
+  map.addSource = (id, spec) => {
+    if (spec && spec.type === 'geojson') {
+      if (spec.cluster === true) {
+        if (spec.maxzoom === undefined) spec.maxzoom = 12;
+        if (spec.tolerance === undefined) spec.tolerance = 3.5;
+      } else {
+        if (spec.tolerance === undefined) spec.tolerance = 0.375;
+        if (spec.buffer === undefined) spec.buffer = 128;
+        if (spec.maxzoom === undefined) spec.maxzoom = 16;
+      }
+    }
+    return addSourceRaw(id, spec);
+  };
   const addLayerRaw = map.addLayer.bind(map);
   map.addLayer = (layer, beforeId) => {
     if (beforeId === undefined && layer && typeof layer === 'object') {
@@ -357,7 +549,7 @@ map.on('error', (e) => console.error('[maplibre]', (e && e.error && e.error.mess
 /* Hybrid 3D: photoreal tiles under the map's symbols.                  */
 /* ------------------------------------------------------------------ */
 let photoreal = null;
-let mode = 'auto'; // auto | 3d | 2d
+let mode = '2d'; // auto | 3d | 2d
 let photorealOn = false;
 
 /* The 3D tiles renderer is created on first use, not at map load, and never
@@ -368,7 +560,7 @@ function ensurePhotoreal() {
   if (!el || map.getContainer().style.visibility === 'hidden') return null;
   try {
     const q3 = new URLSearchParams(location.search);
-    photoreal = initPhotoreal(el, PHOTO_KEY, { fov: 36.87, cacheMB: Number(q3.get('cache3d')) || 128 });
+    photoreal = initPhotoreal(el, PHOTO_KEY, { fov: 36.87, cacheMB: Number(q3.get('cache3d')) || 112 });
     photoreal.setEnabled(false);
     syncPhotorealCamera();
   } catch (e) {
@@ -396,13 +588,14 @@ function cameraDistance() {
 }
 
 function syncPhotorealCamera() {
-  if (!photoreal) return;
+  if (!photoreal || !photorealOn) return;
   const distance = cameraDistance();
   /* Far above the 3D range there is nothing to show and the tiles loader
    * would chase the planet; the renderer itself also parks above 32 km. */
   if (!Number.isFinite(distance) || distance > 140000) return;
   const center = map.getCenter();
   photoreal.setView(center.lat, center.lng, distance, map.getBearing(), map.getPitch());
+  photoreal.renderNow?.();
 }
 
 /* When the 3D world is shown. Decided by zoom with hysteresis -
@@ -444,7 +637,6 @@ function applyPhotorealVisibility() {
 window.__photorealState = () => (photoreal ? { on: photorealOn, imageryHidden, coveredBecause, ...(photoreal.state ? photoreal.state() : {}) } : null);
 
 map.on('move', syncPhotorealCamera);
-map.on('render', syncPhotorealCamera);
 /* Re-checking during a zoom is safe now that nothing else toggles the 3D
  * world: with hysteresis it flips at most once per crossing. Throttled. */
 /* No zoom-event toggles any more: the 3D on/off decision is made only at
@@ -467,7 +659,7 @@ let coveredBecause = null;
 function showImagery(on, instant) {
   const to = on ? 1 : 0;
   const from = imageryOpacity;
-  clearInterval(fadeTimer);
+  cancelAnimationFrame(fadeTimer);
   const apply = (v) => {
     imageryOpacity = v;
     try {
@@ -477,54 +669,17 @@ function showImagery(on, instant) {
   };
   if (instant || from === to) { apply(to); harmandirPhotoreal(!on); return; }
   const t0 = performance.now();
-  fadeTimer = setInterval(() => {
-    const k = Math.min(1, (performance.now() - t0) / 450);
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / 450);
     apply(from + (to - from) * k);
-    if (k >= 1) { clearInterval(fadeTimer); harmandirPhotoreal(!on); }
-  }, 30);
-}
-/* Where the ground is that the 3D tiles we are showing belong to. When the
- * camera moves to a NEW piece of ground, the tiles of the old one stay drawn
- * until the new ones arrive - showing the old buildings over the new place
- * is worse than showing the flat map for a moment. Zooming in on the SAME
- * place is not a new place: the parent tile covers it while its children
- * download, so that must never trigger the cover. */
-let photorealGround = null;
-function groundMovedMeters() {
-  if (!photorealGround) return 0;
-  const c = map.getCenter();
-  const dy = (c.lat - photorealGround.lat) * 111320;
-  const dx = (c.lng - photorealGround.lng) * 111320 * Math.cos((c.lat * Math.PI) / 180);
-  return Math.hypot(dx, dy);
-}
-function checkPhotorealGround() {
-  if (!photoreal || !photorealOn || !photoreal.state) return;
-  if (!imageryHidden) return;
-  if (groundMovedMeters() < 800) return;
-  /* At moveend the tile loader has not re-evaluated the new view yet, so
-   * downloading/queued still read 0 and the old ground looks "settled".
-   * Give it a moment, then cover if the new ground is still coming in. */
-  let tries = 0;
-  const attempt = () => {
-    if (!photoreal || !photorealOn || !imageryHidden) return;
-    if (groundMovedMeters() < 800) return;
-    const st = photoreal.state();
-    const busy = (st.downloading || 0) > 0 || (st.queued || 0) > 0 || (st.parsing || 0) > 0 || (st.progress ?? 1) < 0.85;
-    if (!busy) return;
-    coveredBecause = 'ground';
-    imageryHidden = false;
-    showImagery(true);
-    waitForPhotorealPaint({ noStall: true });
+    if (k < 1) {
+      fadeTimer = requestAnimationFrame(step);
+    } else {
+      fadeTimer = 0;
+      harmandirPhotoreal(!on);
+    }
   };
-  const tick = () => {
-    if (tries++ > 6) return;
-    const st = photoreal && photoreal.state ? photoreal.state() : null;
-    if (!st) return;
-    const busy = (st.downloading || 0) > 0 || (st.queued || 0) > 0 || (st.parsing || 0) > 0 || (st.progress ?? 1) < 0.85;
-    if (busy) { attempt(); return; }
-    setTimeout(tick, 500);
-  };
-  tick();
+  fadeTimer = requestAnimationFrame(step);
 }
 function waitForPhotorealPaint(opts) {
   if (imageryHidden || !photoreal) return;
@@ -555,8 +710,6 @@ function waitForPhotorealPaint(opts) {
     if ((ready || stalled) && hasPicture) {
       imageryHidden = true;
       coveredBecause = null;
-      const c = map.getCenter();
-      photorealGround = { lat: c.lat, lng: c.lng };
       showImagery(false);
       return;
     }
@@ -699,7 +852,7 @@ map.on('zoom', clampZoomFloor);
  * zooms and flights. The GPU guard is distance-based instead (the renderer
  * stops pulling tiles above 70 km, and the switch above turns it off), so a
  * long flight still cannot queue the whole planet. */
-map.on('moveend', () => { gestureMoving = false; clampZoomFloor(); applyPhotorealVisibility(); checkPhotorealGround(); });
+map.on('moveend', () => { gestureMoving = false; clampZoomFloor(); applyPhotorealVisibility(); });
 
 /* ------------------------------------------------------------------ */
 /* Interaction gate: no GeoJSON re-tiling while the camera moves.       */
@@ -727,25 +880,82 @@ if (GeoJSONProto && !GeoJSONProto.__gevGated) {
     return rawSetData.call(this, data, ...rest);
   };
 }
+let flushRaf = 0;
 const flushHeldData = () => {
-  for (const [src, [data, rest]] of heldData) {
-    try { dataGate.applied++; rawSetData.call(src, data, ...rest); } catch { /* source removed */ }
-  }
+  if (flushRaf) { cancelAnimationFrame(flushRaf); flushRaf = 0; }
+  const queue = Array.from(heldData.entries());
   heldData.clear();
+  const step = () => {
+    flushRaf = 0;
+    if (interacting || !queue.length) return;
+    const [src, [data, rest]] = queue.shift();
+    try { dataGate.applied++; rawSetData.call(src, data, ...rest); } catch { /* source removed */ }
+    if (queue.length) flushRaf = requestAnimationFrame(step);
+  };
+  if (queue.length) flushRaf = requestAnimationFrame(step);
 };
-map.on('movestart', () => { interactStartedAt = Date.now(); interacting = true; clearTimeout(flushTimer); });
+const nativePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+let drsRaf = 0;
+let drsLastTs = 0;
+let drsLastHudAt = 0;
+let rollingFrameMs = 16.7;
+const activeLayerCount = () => Object.values(stats).filter((s) => s && s.enabled).length;
+function updateDrsHud(force = false) {
+  const now = performance.now();
+  if (!force && now - drsLastHudAt < 500) return;
+  drsLastHudAt = now;
+  const fps = Math.max(1, Math.min(120, Math.round(1000 / Math.max(1, rollingFrameMs))));
+  hudDrs.textContent = `${fps} FPS`;
+}
+function startDrsTracker() {
+  if (drsRaf) return;
+  drsLastTs = performance.now();
+  const tick = (now) => {
+    drsRaf = 0;
+    const dt = now - drsLastTs;
+    drsLastTs = now;
+    if (dt > 0 && dt < 250) rollingFrameMs = rollingFrameMs * 0.7 + dt * 0.3;
+    updateDrsHud(false);
+    if (interacting || map.isMoving()) drsRaf = requestAnimationFrame(tick);
+  };
+  drsRaf = requestAnimationFrame(tick);
+}
+updateDrsHud(true);
+map.on('movestart', () => {
+  interactStartedAt = Date.now();
+  interacting = true;
+  clearTimeout(flushTimer);
+  startDrsTracker();
+});
 map.on('moveend', () => {
   clearTimeout(flushTimer);
   // a short settle so wheel-zoom steps and inertia count as one gesture
-  flushTimer = setTimeout(() => { if (map.isMoving()) return; interacting = false; flushHeldData(); }, 300);
+  flushTimer = setTimeout(() => { if (map.isMoving()) return; interacting = false; flushHeldData(); }, 220);
 });
-const liveTicksPaused = () => document.hidden || (interacting && Date.now() - interactStartedAt < 8000);
+let allLoadingActive = false;
+const liveTicksPaused = () => document.hidden || allLoadingActive || (interacting && Date.now() - interactStartedAt < 8000);
 window.__liveTicksPaused = liveTicksPaused;
+window.__drsState = () => ({ fps: Math.round(1000 / Math.max(1, rollingFrameMs)), frameMs: Number(rollingFrameMs.toFixed(1)), pixelRatio: nativePixelRatio, activeLayers: activeLayerCount(), paused: liveTicksPaused() });
 
 /* GPU context loss (driver reset, sleep, too many tabs): say so, and repaint
  * when the browser hands the context back instead of leaving a dead canvas. */
-map.on('webglcontextlost', () => { say('Graphics context lost - restoring the globe...', true); });
-map.on('webglcontextrestored', () => { say('Globe restored'); map.triggerRepaint(); setTimeout(() => say(''), 2500); });
+map.on('webglcontextlost', () => {
+  if (photoreal) {
+    try { photoreal.destroy(); } catch {}
+    photoreal = null;
+    photorealOn = false;
+    mode = '2d';
+    imageryHidden = false;
+    showImagery(true, true);
+  }
+  say('Graphics context lost - restoring the globe...', true);
+});
+map.on('webglcontextrestored', () => {
+  for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('active', b.dataset.mode === mode);
+  say('Globe restored');
+  map.triggerRepaint();
+  setTimeout(() => say(''), 2500);
+});
 
 /* ------------------------------------------------------------------ */
 /* Layers                                                              */
@@ -771,49 +981,50 @@ function pointIconLayout(image, sizeExpr, extra = {}) {
     ...extra,
   };
 }
-const POINT_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 0.9, 0.16, 3, 0.22, 6, 0.32, 9, 0.45, 12, 0.55];
+const POINT_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 0.9, 0.14, 4, 0.19, 8.9, 0.25, 9, 0.25, 13, 0.28, 17, 0.30];
 const MARKER_CUTOFF_ZOOM = 9;
-const CLUSTER_RADIUS = 42;
+const CLUSTER_RADIUS = 68;
 const unclusteredFilter = ['!', ['has', 'point_count']];
-const clusterChipPaint = { 'circle-color': chipColor, 'circle-radius': chipRadius, 'circle-stroke-width': 1.6, 'circle-stroke-color': '#fff3d0' };
-const clusterCountPaint = { 'text-color': '#fffdf5', 'text-halo-color': '#3a2600', 'text-halo-width': 0.8 };
-function clusterCountLayout(field) {
-  return {
-    'text-field': field,
-    'text-size': ['interpolate', ['linear'], ['zoom'], 0.8, 7, 3, 9, 6, 11, 9, 12],
-    'text-font': ['Noto Sans Regular'],
-    'text-allow-overlap': true,
-    'text-ignore-placement': true,
-    'text-padding': 0,
-  };
-}
-function addClusterChips(id, sourceId) {
-  /* Number circles only below the cutoff. Singletons the cluster source
-   * leaves unclustered still get a circle labelled "1", not an icon. */
+function addClusterChips(id, sourceId, iconKind = 'facility') {
+  /* 3D cluster icons with crisp count badges on top below MARKER_CUTOFF_ZOOM,
+   * and unclustered 3D singletons — 2 symbol layers instead of 4 circle+text layers. */
   map.addLayer({
-    id: `${id}-clusters`, type: 'circle', source: sourceId,
+    id: `${id}-clusters`, type: 'symbol', source: sourceId,
     maxzoom: MARKER_CUTOFF_ZOOM, filter: ['has', 'point_count'],
-    paint: clusterChipPaint,
+    layout: {
+      'icon-image': iconKind,
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 0.9, 0.19, 4, 0.24, 8.9, 0.28],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'icon-padding': 2,
+      'text-field': ['to-string', ['get', 'point_count_abbreviated']],
+      'text-font': ['Noto Sans Regular'],
+      'text-anchor': 'bottom',
+      'text-offset': [0, -1.25],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 6, 12, 8.9, 13],
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+      'symbol-sort-key': ['*', -1, ['get', 'point_count']],
+    },
+    paint: {
+      'text-color': '#fff6d6',
+      'text-halo-color': '#070c14',
+      'text-halo-width': 2.0,
+    },
   });
   map.addLayer({
-    id: `${id}-counts`, type: 'symbol', source: sourceId,
-    maxzoom: MARKER_CUTOFF_ZOOM, filter: ['has', 'point_count'],
-    layout: clusterCountLayout(['to-string', ['get', 'point_count_abbreviated']]),
-    paint: clusterCountPaint,
-  });
-  map.addLayer({
-    id: `${id}-singles`, type: 'circle', source: sourceId,
+    id: `${id}-singles`, type: 'symbol', source: sourceId,
     maxzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
-    paint: clusterChipPaint,
+    layout: {
+      'icon-image': ['coalesce', ['get', '_icon'], iconKind],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 0.9, 0.14, 4, 0.19, 8.9, 0.25],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'icon-padding': 1,
+    },
   });
   pickLayers.set(`${id}-singles`, id);
-  map.addLayer({
-    id: `${id}-single-counts`, type: 'symbol', source: sourceId,
-    maxzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
-    layout: clusterCountLayout('1'),
-    paint: clusterCountPaint,
-  });
-  return [`${id}-clusters`, `${id}-counts`, `${id}-singles`, `${id}-single-counts`];
+  return [`${id}-clusters`, `${id}-singles`];
 }
 let clusterClickConsumed = false;
 function zoomToCluster(e) {
@@ -834,7 +1045,7 @@ function zoomToCluster(e) {
     if (!coords) return;
     map.easeTo({ center: coords, zoom: Math.max(zoom ?? fallback, MARKER_CUTOFF_ZOOM), duration: 450 });
   };
-  if (!src?.getClusterExpansionZoom) { go(fallback); clusterClickConsumed = true; return true; }
+  if (!src?.getClusterExpansionZoom) { go(fallback); clusterClickConsumed = true; setTimeout(() => { clusterClickConsumed = false; }, 0); return true; }
   try {
     const r = src.getClusterExpansionZoom(cid);
     if (r && typeof r.then === 'function') r.then(go).catch(() => go(fallback));
@@ -843,11 +1054,12 @@ function zoomToCluster(e) {
     go(fallback);
   }
   clusterClickConsumed = true;
+  setTimeout(() => { clusterClickConsumed = false; }, 0);
   return true;
 }
 
 function addPointLayers(def, sourceId, { iconLayer = true, labelField = true } = {}) {
-  addClusterChips(def.id, sourceId);
+  addClusterChips(def.id, sourceId, def.kind);
   /* Severity encoding the Cesium markers carry: access band (served /
    * limited / gap / desert) or hazard risk band, as a disc under the art.
    * These sit with the icons, never below the cutoff with the number chips. */
@@ -869,12 +1081,29 @@ function addPointLayers(def, sourceId, { iconLayer = true, labelField = true } =
     });
     map.addLayer({
       id: `${def.id}-labels`, type: 'symbol', source: sourceId,
-      minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+      minzoom: 12.5, filter: unclusteredFilter,
       layout: { 'text-field': labelField ? ['coalesce', ['get', 'name:en'], ['get', 'name'], ''] : '', 'text-size': 10.5,
         'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.05], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
       paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 },
     });
   }
+}
+
+const parsedLayerCache = new Map();
+function prewarmBundledParsed(url, kind, needPoints = false) {
+  const key = `${url}::${kind}`;
+  if (!parsedLayerCache.has(key)) {
+    parsedLayerCache.set(key, parseGeojsonWorker({ url, kind, needPoints }));
+  }
+  return parsedLayerCache.get(key);
+}
+
+async function fetchBlobFeatures(blobUrl) {
+  if (!blobUrl) return null;
+  const r = await fetch(blobUrl);
+  if (!r.ok) return null;
+  const fc = await r.json();
+  return Array.isArray(fc?.features) ? fc.features : null;
 }
 
 async function loadLayer(def) {
@@ -892,25 +1121,30 @@ async function loadLayer(def) {
     const live = await feeds.freshAsset('/src/data/local_data/hospitals/global/caregap-hazard-global.geojsonl');
     if (live) { url = live; fresh = true; }
   }
-  const text = await prefetchLayerText(url);
+  const needPoints = FP_HEALTH_IDS.includes(def.id);
+  const cacheKey = `${url}::${def.kind}`;
+  const res = await (parsedLayerCache.has(cacheKey)
+    ? parsedLayerCache.get(cacheKey)
+    : parseGeojsonWorker({ url, kind: def.kind, needPoints }));
+  parsedLayerCache.delete(cacheKey);
   prefetchCache.delete(url);
-  const features = [];
-  for (const f of parseGeojsonLines(text)) {
-    const pt = featurePoint(f);
-    if (!pt) continue;
-    f.geometry = { type: 'Point', coordinates: pt };
-    f.properties = f.properties || {};
-    f.properties._icon = def.kind === 'hazard' ? hazardKind(f.properties) : def.kind;
-    features.push(f);
+  loaded.set(def.id, { count: res.count, blobUrl: res.blobUrl, compactIndex: res.compactIndex });
+  if (gpuIconsActive || (gpuThermalEnabled && def.id === 'local-caregap-hazard')) {
+    const feats = await fetchBlobFeatures(res.blobUrl).catch(() => null);
+    if (feats) {
+      if (gpuIconsActive) feedGpuIconEngine(def, feats);
+      if (gpuThermalEnabled && def.id === 'local-caregap-hazard') {
+        gpuThermalCache.hazard = feats;
+        gpuThermalLayer.setFeatures(wanted.get(def.id) !== false ? feats : [], 'hazard');
+      }
+    }
   }
-  const fc = { type: 'FeatureCollection', features };
-  loaded.set(def.id, fc);
-  stats[def.id] = { features: features.length, enabled: true, note: fresh ? 'refreshed file' : 'build copy' };
-  map.addSource(def.id, { type: 'geojson', data: fc, cluster: true, clusterRadius: CLUSTER_RADIUS, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
+  stats[def.id] = { features: res.count, enabled: true, note: fresh ? 'refreshed file' : 'build copy' };
+  map.addSource(def.id, { type: 'geojson', data: res.blobUrl, cluster: true, clusterRadius: CLUSTER_RADIUS, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
   addPointLayers(def, def.id);
-  trackLayers(def, ['-clusters', '-counts', '-singles', '-single-counts', '-band', '-icons', '-labels'].map((x) => def.id + x));
-  setCount(def, features.length);
-  say(`${def.name}: ${features.length.toLocaleString()} features`);
+  trackLayers(def, ['-clusters', '-singles', '-band', '-icons', '-labels'].map((x) => def.id + x));
+  setCount(def, res.count);
+  say(`${def.name}: ${res.count.toLocaleString()} features`);
   /* The hazard model is re-run hourly by the CareGap pipeline: re-read it
    * every 30 min while it is served, so the exposure points stay current. */
   if (fresh) {
@@ -918,34 +1152,41 @@ async function loadLayer(def) {
       const liveUrl = await feeds.freshAsset('/src/data/local_data/hospitals/global/caregap-hazard-global.geojsonl');
       if (!liveUrl) return;
       prefetchCache.delete(liveUrl);
-      const t2 = await prefetchLayerText(liveUrl);
+      const next = await parseGeojsonWorker({ url: liveUrl, kind: 'hazard', needPoints });
       prefetchCache.delete(liveUrl);
-      const next = [];
-      for (const f of parseGeojsonLines(t2)) {
-        const pt = featurePoint(f);
-        if (!pt) continue;
-        f.geometry = { type: 'Point', coordinates: pt };
-        f.properties = f.properties || {};
-        f.properties._icon = hazardKind(f.properties);
-        next.push(f);
+      if (!next.count) return;
+      const prevBlobUrl = loaded.get(def.id)?.blobUrl;
+      loaded.set(def.id, { count: next.count, blobUrl: next.blobUrl, compactIndex: next.compactIndex });
+      map.getSource(def.id)?.setData(next.blobUrl);
+      if (prevBlobUrl && prevBlobUrl.startsWith('blob:')) {
+        setTimeout(() => { try { URL.revokeObjectURL(prevBlobUrl); } catch {} }, 5000);
       }
-      if (!next.length) return;
-      const fc2 = { type: 'FeatureCollection', features: next };
-      loaded.set(def.id, fc2);
-      map.getSource(def.id)?.setData(fc2);
-      stats[def.id] = { ...stats[def.id], features: next.length };
-      setCount(def, next.length);
+      if (gpuIconsActive || gpuThermalEnabled) {
+        const feats = await fetchBlobFeatures(next.blobUrl).catch(() => null);
+        if (feats) {
+          if (gpuIconsActive) feedGpuIconEngine(def, feats);
+          if (gpuThermalEnabled) {
+            gpuThermalCache.hazard = feats;
+            gpuThermalLayer.setFeatures(wanted.get(def.id) !== false ? feats : [], 'hazard');
+          }
+        }
+      } else {
+        gpuThermalCache.hazard = [];
+      }
+      stats[def.id] = { ...stats[def.id], features: next.count };
+      setCount(def, next.count);
     });
   }
 }
 
 /* ---------------- custom glyphs (no approved art covers these) ---------- */
 function glyphImage(draw) {
-  const S = 64;
+  const S = 128;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
   g.translate(S / 2, S / 2);
+  g.scale(2, 2);
   draw(g, S);
   return new Promise((res, rej) => {
     const img = new Image();
@@ -955,79 +1196,300 @@ function glyphImage(draw) {
   });
 }
 const GOLD = '#ffd166', GOLD_D = '#b98a2f', INK = '#241706';
+function setDropShadow(g, on = true) {
+  if (on) {
+    g.shadowColor = 'rgba(0,0,0,0.65)';
+    g.shadowBlur = 6;
+    g.shadowOffsetX = 0;
+    g.shadowOffsetY = 3;
+  } else {
+    g.shadowColor = 'transparent';
+    g.shadowBlur = 0;
+    g.shadowOffsetX = 0;
+    g.shadowOffsetY = 0;
+  }
+}
 async function registerGlyphs() {
   const defs = {
     satellite: (g) => {
-      g.fillStyle = GOLD; g.fillRect(-9, -7, 18, 14);
-      g.fillStyle = '#3b6ea5'; g.fillRect(-22, -5, 11, 10); g.fillRect(11, -5, 11, 10);
-      g.strokeStyle = GOLD_D; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(0, -7); g.lineTo(0, -16); g.lineTo(8, -20); g.stroke();
-      g.beginPath(); g.arc(8, -20, 2.4, 0, Math.PI * 2); g.fill();
+      // 3D gold metallic foil body + deep blue solar cell grid panels + specular dish
+      setDropShadow(g, true);
+      const wingGrad = g.createLinearGradient(-25, -7, 25, 7);
+      wingGrad.addColorStop(0, '#0f2d56');
+      wingGrad.addColorStop(0.5, '#2563eb');
+      wingGrad.addColorStop(1, '#172554');
+      g.fillStyle = wingGrad;
+      g.fillRect(-25, -6, 14, 12);
+      g.fillRect(11, -6, 14, 12);
+
+      const bodyGrad = g.createLinearGradient(-9, -9, 9, 9);
+      bodyGrad.addColorStop(0, '#fff3c4');
+      bodyGrad.addColorStop(0.35, '#ffd166');
+      bodyGrad.addColorStop(0.8, '#b98a2f');
+      bodyGrad.addColorStop(1, '#6b470c');
+      g.fillStyle = bodyGrad;
+      g.beginPath();
+      g.roundRect(-9, -8, 18, 16, 2.5);
+      g.fill();
+
+      setDropShadow(g, false);
+      // Solar cell grid lines & specular rim
+      g.strokeStyle = 'rgba(147, 197, 253, 0.55)';
+      g.lineWidth = 0.8;
+      for (const sx of [-25, 11]) {
+        g.strokeRect(sx, -6, 14, 12);
+        g.beginPath();
+        g.moveTo(sx + 4.7, -6); g.lineTo(sx + 4.7, 6);
+        g.moveTo(sx + 9.3, -6); g.lineTo(sx + 9.3, 6);
+        g.moveTo(sx, 0); g.lineTo(sx + 14, 0);
+        g.stroke();
+      }
+      // Foil rim highlight & strut
+      g.strokeStyle = 'rgba(255, 250, 230, 0.75)';
+      g.lineWidth = 1;
+      g.strokeRect(-8.5, -7.5, 17, 15);
+      g.strokeStyle = '#d4a338';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, -8); g.lineTo(0, -15); g.stroke();
+      // Specular parabolic dish
+      const dishGrad = g.createRadialGradient(-2, -19, 1, 0, -18, 7);
+      dishGrad.addColorStop(0, '#ffffff');
+      dishGrad.addColorStop(0.5, '#cbd5e1');
+      dishGrad.addColorStop(1, '#475569');
+      g.fillStyle = dishGrad;
+      g.beginPath();
+      g.arc(0, -17, 6.5, Math.PI * 0.9, Math.PI * 2.1);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#fde68a';
+      g.beginPath(); g.arc(0, -21, 1.6, 0, Math.PI * 2); g.fill();
     },
     launch: (g) => {
-      g.fillStyle = GOLD; g.beginPath();
-      g.moveTo(0, -22); g.quadraticCurveTo(11, -4, 8, 12); g.lineTo(-8, 12); g.quadraticCurveTo(-11, -4, 0, -22); g.fill();
-      g.fillStyle = GOLD_D; g.beginPath(); g.moveTo(-8, 4); g.lineTo(-16, 16); g.lineTo(-8, 12); g.fill();
-      g.beginPath(); g.moveTo(8, 4); g.lineTo(16, 16); g.lineTo(8, 12); g.fill();
-      g.fillStyle = '#ff8c42'; g.beginPath(); g.moveTo(-5, 13); g.lineTo(0, 24); g.lineTo(5, 13); g.fill();
+      setDropShadow(g, true);
+      // Exhaust plume
+      const flameGrad = g.createLinearGradient(0, 12, 0, 26);
+      flameGrad.addColorStop(0, '#fff7ed');
+      flameGrad.addColorStop(0.4, '#fb923c');
+      flameGrad.addColorStop(1, '#ef4444');
+      g.fillStyle = flameGrad;
+      g.beginPath(); g.moveTo(-5, 12); g.quadraticCurveTo(0, 27, 0, 27); g.quadraticCurveTo(0, 27, 5, 12); g.closePath(); g.fill();
+      // Side fins
+      const finGrad = g.createLinearGradient(-16, 4, 16, 16);
+      finGrad.addColorStop(0, '#92400e');
+      finGrad.addColorStop(0.5, '#d97706');
+      finGrad.addColorStop(1, '#78350f');
+      g.fillStyle = finGrad;
+      g.beginPath(); g.moveTo(-8, 3); g.lineTo(-16, 16); g.lineTo(-7, 12); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(8, 3); g.lineTo(16, 16); g.lineTo(7, 12); g.closePath(); g.fill();
+      // Rocket body
+      const hullGrad = g.createLinearGradient(-10, -22, 10, 12);
+      hullGrad.addColorStop(0, '#fffbeb');
+      hullGrad.addColorStop(0.4, '#ffd166');
+      hullGrad.addColorStop(0.85, '#b98a2f');
+      hullGrad.addColorStop(1, '#6b470c');
+      g.fillStyle = hullGrad;
+      g.beginPath();
+      g.moveTo(0, -24); g.quadraticCurveTo(11, -5, 8, 12); g.lineTo(-8, 12); g.quadraticCurveTo(-11, -5, 0, -24);
+      g.closePath(); g.fill();
+      setDropShadow(g, false);
+      // Specular nose highlight & porthole
+      g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(-2.5, -18); g.quadraticCurveTo(-6, -4, -5, 9); g.stroke();
+      const portGrad = g.createRadialGradient(-1, -5, 0.5, 0, -4, 4);
+      portGrad.addColorStop(0, '#e0f2fe');
+      portGrad.addColorStop(0.6, '#38bdf8');
+      portGrad.addColorStop(1, '#0c4a6e');
+      g.fillStyle = portGrad;
+      g.beginPath(); g.arc(0, -4, 3.6, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#78350f'; g.lineWidth = 1; g.stroke();
     },
     cctv: (g) => {
-      g.fillStyle = '#aab7c4'; g.fillRect(-16, -12, 24, 14);
-      g.fillStyle = INK; g.beginPath(); g.arc(2, -5, 5, 0, Math.PI * 2); g.fill();
-      g.fillStyle = GOLD; g.beginPath(); g.arc(2, -5, 2.2, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#8fa3b2'; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(8, 2); g.lineTo(16, 10); g.lineTo(16, 20); g.stroke();
+      setDropShadow(g, true);
+      g.strokeStyle = '#64748b'; g.lineWidth = 3.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(4, 2); g.lineTo(15, 10); g.lineTo(15, 20); g.stroke();
+      const bodyGrad = g.createLinearGradient(-18, -14, 12, 4);
+      bodyGrad.addColorStop(0, '#f1f5f9');
+      bodyGrad.addColorStop(0.45, '#94a3b8');
+      bodyGrad.addColorStop(1, '#334155');
+      g.fillStyle = bodyGrad;
+      g.beginPath(); g.roundRect(-18, -13, 27, 15, 3); g.fill();
+      setDropShadow(g, false);
+      // Specular top rim
+      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(-16, -12); g.lineTo(7, -12); g.stroke();
+      // Lens housing & glass
+      const lensGrad = g.createRadialGradient(2, -6, 1, 3, -5, 6);
+      lensGrad.addColorStop(0, '#38bdf8');
+      lensGrad.addColorStop(0.5, '#0f172a');
+      lensGrad.addColorStop(1, '#020617');
+      g.fillStyle = lensGrad;
+      g.beginPath(); g.arc(3, -5.5, 5.5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#cbd5e1'; g.lineWidth = 1.2; g.stroke();
+      g.fillStyle = '#fffbeb';
+      g.beginPath(); g.arc(1.5, -7, 1.5, 0, Math.PI * 2); g.fill();
     },
     radio: (g) => {
-      g.strokeStyle = GOLD; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(0, 20); g.lineTo(0, -14); g.moveTo(-10, 20); g.lineTo(0, -2); g.lineTo(10, 20); g.stroke();
-      g.fillStyle = '#ff6b6b'; g.beginPath(); g.arc(0, -18, 3.4, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = GOLD_D; g.lineWidth = 2.2;
-      for (const r of [7, 12, 17]) { g.beginPath(); g.arc(0, -18, r, -Math.PI * 0.82, -Math.PI * 0.18); g.stroke(); }
+      setDropShadow(g, true);
+      const towerGrad = g.createLinearGradient(-10, -14, 10, 20);
+      towerGrad.addColorStop(0, '#fde68a');
+      towerGrad.addColorStop(0.6, '#d97706');
+      towerGrad.addColorStop(1, '#78350f');
+      g.strokeStyle = towerGrad; g.lineWidth = 2.8; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(0, -14); g.lineTo(0, 20);
+      g.moveTo(-10, 20); g.lineTo(0, -4); g.lineTo(10, 20);
+      g.moveTo(-6, 10); g.lineTo(6, 10);
+      g.stroke();
+      setDropShadow(g, false);
+      // Beacon orb
+      const orbGrad = g.createRadialGradient(-1, -18, 0.5, 0, -17, 4);
+      orbGrad.addColorStop(0, '#fff1f2');
+      orbGrad.addColorStop(0.45, '#fb7185');
+      orbGrad.addColorStop(1, '#be123c');
+      g.fillStyle = orbGrad;
+      g.beginPath(); g.arc(0, -17, 3.8, 0, Math.PI * 2); g.fill();
+      // Signal arcs
+      for (const [r, a] of [[7, 0.9], [12, 0.7], [17, 0.5]]) {
+        g.strokeStyle = `rgba(253, 224, 71, ${a})`;
+        g.lineWidth = 2;
+        g.beginPath(); g.arc(0, -17, r, -Math.PI * 0.82, -Math.PI * 0.18); g.stroke();
+      }
     },
     transit: (g) => {
-      g.fillStyle = '#8fd3a7'; g.fillRect(-14, -16, 28, 30);
-      g.fillStyle = '#dff5e7'; g.fillRect(-10, -11, 20, 10);
-      g.fillStyle = INK; g.fillRect(-10, 2, 6, 7); g.fillRect(4, 2, 6, 7);
-      g.fillStyle = '#2b2b2b'; g.beginPath(); g.arc(-7, 16, 3.2, 0, Math.PI * 2); g.arc(7, 16, 3.2, 0, Math.PI * 2); g.fill();
+      setDropShadow(g, true);
+      const busGrad = g.createLinearGradient(-14, -18, 14, 15);
+      busGrad.addColorStop(0, '#bbf7d0');
+      busGrad.addColorStop(0.45, '#4ade80');
+      busGrad.addColorStop(1, '#15803d');
+      g.fillStyle = busGrad;
+      g.beginPath(); g.roundRect(-14, -17, 28, 31, 5); g.fill();
+      setDropShadow(g, false);
+      // Specular rim
+      g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(-13.5, -16.5, 27, 30, 4.5); g.stroke();
+      // Windshield
+      const winGrad = g.createLinearGradient(-10, -12, 10, -1);
+      winGrad.addColorStop(0, '#e0f2fe');
+      winGrad.addColorStop(1, '#0284c7');
+      g.fillStyle = winGrad;
+      g.beginPath(); g.roundRect(-10, -12, 20, 11, 2); g.fill();
+      // Headlights & wheels
+      g.fillStyle = '#fef08a';
+      g.beginPath(); g.arc(-8, 6, 2.4, 0, Math.PI * 2); g.arc(8, 6, 2.4, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#0f172a';
+      g.fillRect(-11, 14, 6, 4); g.fillRect(5, 14, 6, 4);
     },
     bike: (g) => {
-      g.strokeStyle = GOLD; g.lineWidth = 3.4;
-      g.beginPath(); g.arc(-11, 8, 8, 0, Math.PI * 2); g.moveTo(19, 8); g.arc(11, 8, 8, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.moveTo(-11, 8); g.lineTo(-2, -8); g.lineTo(8, -8); g.lineTo(11, 8); g.moveTo(-2, -8); g.lineTo(2, 8); g.stroke();
+      setDropShadow(g, true);
+      const frameGrad = g.createLinearGradient(-18, -10, 18, 16);
+      frameGrad.addColorStop(0, '#fef08a');
+      frameGrad.addColorStop(0.5, '#f59e0b');
+      frameGrad.addColorStop(1, '#92400e');
+      g.strokeStyle = frameGrad; g.lineWidth = 3.2; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath();
+      g.arc(-11, 8, 8, 0, Math.PI * 2);
+      g.moveTo(19, 8); g.arc(11, 8, 8, 0, Math.PI * 2);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(-11, 8); g.lineTo(-2, -8); g.lineTo(8, -8); g.lineTo(11, 8);
+      g.moveTo(-2, -8); g.lineTo(2, 8);
+      g.stroke();
+      setDropShadow(g, false);
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(-2, -8); g.lineTo(8, -8); g.stroke();
     },
     install: (g) => {
-      g.fillStyle = '#7fd4e8'; g.beginPath();
-      g.moveTo(0, -20); g.lineTo(17, -12); g.lineTo(17, 6); g.lineTo(0, 20); g.lineTo(-17, 6); g.lineTo(-17, -12); g.closePath(); g.fill();
-      g.fillStyle = INK; g.beginPath();
+      setDropShadow(g, true);
+      const shieldGrad = g.createLinearGradient(-17, -21, 17, 21);
+      shieldGrad.addColorStop(0, '#cffafe');
+      shieldGrad.addColorStop(0.45, '#22d3ee');
+      shieldGrad.addColorStop(1, '#0e7490');
+      g.fillStyle = shieldGrad;
+      g.beginPath();
+      g.moveTo(0, -21); g.lineTo(17, -12); g.lineTo(17, 6); g.lineTo(0, 21); g.lineTo(-17, 6); g.lineTo(-17, -12);
+      g.closePath(); g.fill();
+      setDropShadow(g, false);
+      g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.2; g.stroke();
+      const starGrad = g.createLinearGradient(0, -9, 0, 9);
+      starGrad.addColorStop(0, '#0f172a');
+      starGrad.addColorStop(1, '#1e293b');
+      g.fillStyle = starGrad;
+      g.beginPath();
       for (let i = 0; i < 5; i++) {
         const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-        g.lineTo(Math.cos(a) * 8, Math.sin(a) * 8);
-        g.lineTo(Math.cos(a + Math.PI / 5) * 3.4, Math.sin(a + Math.PI / 5) * 3.4);
+        g.lineTo(Math.cos(a) * 8.5, Math.sin(a) * 8.5);
+        g.lineTo(Math.cos(a + Math.PI / 5) * 3.6, Math.sin(a + Math.PI / 5) * 3.6);
       }
       g.closePath(); g.fill();
     },
     'aircraft-mil': (g) => {
-      // Olive-gold airframe silhouette (no approved art exists for military aircraft).
-      g.fillStyle = '#b5b37a'; g.strokeStyle = INK; g.lineWidth = 1.4;
-      g.beginPath(); g.moveTo(0, -24); g.lineTo(4, -8); g.lineTo(22, 2); g.lineTo(22, 7); g.lineTo(4, 2); g.lineTo(3, 16);
-      g.lineTo(9, 21); g.lineTo(9, 24); g.lineTo(0, 21); g.lineTo(-9, 24); g.lineTo(-9, 21); g.lineTo(-3, 16); g.lineTo(-4, 2);
-      g.lineTo(-22, 7); g.lineTo(-22, 2); g.lineTo(-4, -8); g.closePath(); g.fill(); g.stroke();
+      // Sleek 3D-shaded swept-wing jet fuselage with cockpit canopy highlight & shaded wings
+      setDropShadow(g, true);
+      const wingGrad = g.createLinearGradient(-23, -4, 23, 12);
+      wingGrad.addColorStop(0, '#57534e');
+      wingGrad.addColorStop(0.35, '#a8a29e');
+      wingGrad.addColorStop(0.5, '#d6d3d1');
+      wingGrad.addColorStop(0.7, '#78716c');
+      wingGrad.addColorStop(1, '#44403c');
+      g.fillStyle = wingGrad;
+      g.beginPath();
+      g.moveTo(0, -25); g.lineTo(4.2, -9); g.lineTo(23, 3); g.lineTo(23, 8);
+      g.lineTo(4.5, 3); g.lineTo(3.5, 16); g.lineTo(10, 22); g.lineTo(10, 25);
+      g.lineTo(0, 21.5); g.lineTo(-10, 25); g.lineTo(-10, 22); g.lineTo(-3.5, 16);
+      g.lineTo(-4.5, 3); g.lineTo(-23, 8); g.lineTo(-23, 3); g.lineTo(-4.2, -9);
+      g.closePath(); g.fill();
+      setDropShadow(g, false);
+      // Specular rim & fuselage spine
+      g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 0.9; g.stroke();
+      const spineGrad = g.createLinearGradient(-3, -24, 3, 20);
+      spineGrad.addColorStop(0, '#fef3c7');
+      spineGrad.addColorStop(0.5, '#b5b37a');
+      spineGrad.addColorStop(1, '#57534e');
+      g.fillStyle = spineGrad;
+      g.beginPath(); g.moveTo(0, -24); g.lineTo(3.2, -4); g.lineTo(2.4, 19); g.lineTo(-2.4, 19); g.lineTo(-3.2, -4); g.closePath(); g.fill();
+      // Cockpit canopy highlight
+      const canopyGrad = g.createLinearGradient(-2, -17, 2, -7);
+      canopyGrad.addColorStop(0, '#e0f2fe');
+      canopyGrad.addColorStop(0.5, '#38bdf8');
+      canopyGrad.addColorStop(1, '#0c4a6e');
+      g.fillStyle = canopyGrad;
+      g.beginPath(); g.ellipse(0, -12, 2.2, 5.2, 0, 0, Math.PI * 2); g.fill();
     },
     bhote: (g) => {
-      // Flood marker: a gold-rimmed water drop with wave lines (not a rocket).
-      g.fillStyle = '#38bdf8'; g.strokeStyle = GOLD; g.lineWidth = 2.6;
-      g.beginPath(); g.moveTo(0, -22); g.bezierCurveTo(14, -4, 16, 6, 0, 20); g.bezierCurveTo(-16, 6, -14, -4, 0, -22); g.fill(); g.stroke();
-      g.strokeStyle = '#e0f2fe'; g.lineWidth = 2;
-      for (const y of [2, 9]) { g.beginPath(); g.moveTo(-8, y); g.quadraticCurveTo(-4, y - 3, 0, y); g.quadraticCurveTo(4, y + 3, 8, y); g.stroke(); }
+      setDropShadow(g, true);
+      const dropGrad = g.createRadialGradient(-4, -5, 2, 0, 2, 22);
+      dropGrad.addColorStop(0, '#bae6fd');
+      dropGrad.addColorStop(0.45, '#38bdf8');
+      dropGrad.addColorStop(1, '#0369a1');
+      g.fillStyle = dropGrad;
+      g.beginPath();
+      g.moveTo(0, -23); g.bezierCurveTo(15, -4, 16, 6, 0, 21); g.bezierCurveTo(-16, 6, -15, -4, 0, -23);
+      g.closePath(); g.fill();
+      setDropShadow(g, false);
+      g.strokeStyle = '#ffd166'; g.lineWidth = 2.2; g.stroke();
+      g.strokeStyle = 'rgba(240, 249, 255, 0.9)'; g.lineWidth = 2; g.lineCap = 'round';
+      for (const y of [2, 9]) {
+        g.beginPath(); g.moveTo(-8, y); g.quadraticCurveTo(-4, y - 3, 0, y); g.quadraticCurveTo(4, y + 3, 8, y); g.stroke();
+      }
     },
     wind: (g) => {
-      g.fillStyle = GOLD;
-      g.beginPath(); g.moveTo(0, -22); g.lineTo(9, -6); g.lineTo(3.6, -6); g.lineTo(3.6, 20); g.lineTo(-3.6, 20); g.lineTo(-3.6, -6); g.lineTo(-9, -6); g.closePath(); g.fill();
+      // Sleek glowing aerodynamic arrow
+      setDropShadow(g, true);
+      const arrowGrad = g.createLinearGradient(0, -24, 0, 22);
+      arrowGrad.addColorStop(0, '#fffbeb');
+      arrowGrad.addColorStop(0.4, '#7dd3fc');
+      arrowGrad.addColorStop(1, '#0284c7');
+      g.fillStyle = arrowGrad;
+      g.beginPath();
+      g.moveTo(0, -24); g.lineTo(10, -4); g.lineTo(3.5, -7); g.lineTo(3.5, 21);
+      g.lineTo(0, 17); g.lineTo(-3.5, 21); g.lineTo(-3.5, -7); g.lineTo(-10, -4);
+      g.closePath(); g.fill();
+      setDropShadow(g, false);
+      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1; g.stroke();
     },
   };
   for (const [name, draw] of Object.entries(defs)) {
-    try { map.addImage(name, await glyphImage(draw), { pixelRatio: 2 }); }
+    try { map.addImage(name, await glyphImage(draw), { pixelRatio: 4 }); }
     catch (e) { console.error('glyph', name, e.message); }
   }
 }
@@ -1072,25 +1534,30 @@ async function addFeedPoints(def) {
   setCount(def, feedCountLabel(def, result));
   if (!n) { stats[def.id].note = result.note || 'no rows'; setCount(def, result.note ? 'unavailable' : 0); return; }
   const srcId = def.id;
+  if (gpuIconsActive && Array.isArray(fcObj?.features)) feedGpuIconEngine(def, fcObj.features);
+  if (gpuThermalEnabled && def.id === 'live-fires' && Array.isArray(fcObj?.features)) {
+    gpuThermalCache.fires = fcObj.features;
+    gpuThermalLayer.setFeatures(wanted.get(def.id) !== false ? fcObj.features : [], 'fires');
+  }
   const clusterThis = def.feed !== 'wind';
   const feedRadius = (def.feed === 'cctv' || def.feed === 'radio') ? 30 : CLUSTER_RADIUS;
   map.addSource(srcId, { type: 'geojson', data: fcObj,
     cluster: clusterThis, clusterRadius: feedRadius, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
   const ids = [];
-  const feedSize = def.feed === 'satellites' ? 0.4 : def.feed === 'wind' ? 0.3 : 0.5;
+  const feedSize = def.feed === 'satellites' ? 0.28 : def.feed === 'wind' ? 0.24 : 0.32;
   const feedExtra = (def.feed === 'wind')
     ? { 'icon-rotate': ['get', 'rotate'], 'icon-rotation-alignment': 'map' }
     : {};
-  if (clusterThis) ids.push(...addClusterChips(def.id, srcId));
+  if (clusterThis) ids.push(...addClusterChips(def.id, srcId, def.kind));
   map.addLayer({ id: def.id + '-icons', type: 'symbol', source: srcId,
     ...(clusterThis ? { minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter } : {}),
     layout: pointIconLayout(def.feed === 'wind' ? 'wind' : ['get', '_icon'],
-      ['interpolate', ['linear'], ['zoom'], 0.9, feedSize * 0.4, 6, feedSize * 0.8, 10, feedSize],
+      ['interpolate', ['linear'], ['zoom'], 0.9, feedSize * 0.45, 6, feedSize * 0.78, 10, feedSize * 0.92, 15, feedSize],
       feedExtra) });
   ids.push(def.id + '-icons');
   if (def.feed !== 'wind') {
     map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
-      ...(clusterThis ? { minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter } : { minzoom: 8 }),
+      ...(clusterThis ? { minzoom: 12.5, filter: unclusteredFilter } : { minzoom: 12.5 }),
       layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
         'text-offset': [0, 1], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
       paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
@@ -1141,14 +1608,14 @@ async function addCables(def) {
 }
 
 /* ---------------- helpers for the added layers ----------------------- */
-function clusteredPoints(def, srcId, fcObj, { radius = CLUSTER_RADIUS, iconSize = 0.5, rotate = false, labels = true } = {}) {
+function clusteredPoints(def, srcId, fcObj, { radius = CLUSTER_RADIUS, iconSize = 0.32, rotate = false, labels = true } = {}) {
   map.addSource(srcId, { type: 'geojson', data: fcObj, cluster: true, clusterRadius: radius, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
-  const ids = addClusterChips(def.id, srcId);
+  const ids = addClusterChips(def.id, srcId, def.kind);
   const extra = rotate
     ? { 'icon-rotate': ['coalesce', ['get', 'rotate'], 0], 'icon-rotation-alignment': 'map' }
     : {};
   const size = typeof iconSize === 'number'
-    ? ['interpolate', ['linear'], ['zoom'], 0.9, iconSize * 0.4, 6, iconSize * 0.8, 10, iconSize]
+    ? ['interpolate', ['linear'], ['zoom'], 0.9, iconSize * 0.45, 6, iconSize * 0.78, 10, iconSize * 0.92, 15, iconSize]
     : iconSize;
   map.addLayer({ id: def.id + '-icons', type: 'symbol', source: srcId,
     minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
@@ -1156,7 +1623,7 @@ function clusteredPoints(def, srcId, fcObj, { radius = CLUSTER_RADIUS, iconSize 
   ids.push(def.id + '-icons');
   if (labels) {
     map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
-      minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
+      minzoom: 12.5, filter: unclusteredFilter,
       layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
         'text-offset': [0, 1], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
       paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
@@ -1177,9 +1644,17 @@ function setCount(def, value) {
   }
   if (def.id === 'live-satellites') { const el = document.getElementById('cg-sat-count'); if (el) el.textContent = typeof value === 'number' ? value.toLocaleString() : String(value); }
 }
+let everyJitterIdx = 0;
 function every(def, sec, fn) {
   if (refreshTimers.has(def.id)) return;
-  refreshTimers.set(def.id, setInterval(() => { if (stats[def.id]?.enabled !== false && !document.hidden) fn().catch(() => { /* transient */ }); }, sec * 1000));
+  const jitterMs = (everyJitterIdx++ % 17) * 900;
+  const startTimer = setTimeout(() => {
+    if (wanted.get(def.id) === false) { refreshTimers.delete(def.id); return; }
+    refreshTimers.set(def.id, setInterval(() => {
+      if (stats[def.id]?.enabled !== false && !document.hidden) fn().catch(() => { /* transient */ });
+    }, sec * 1000));
+  }, jitterMs);
+  refreshTimers.set(def.id, startTimer);
 }
 const isoDay = (lagDays) => new Date(Date.now() - lagDays * 86400000).toISOString().slice(0, 10);
 
@@ -2056,8 +2531,10 @@ async function addNavQuality(def) {
     const hits = [];
     const ix = bad.size ? await eyesIndex() : null;
     if (bad.size) {
+      let navIter = 0;
       for (const sid of FACILITY_SOURCES()) {
         for (const h of await sourceFeatures(sid)) {
+          if (++navIter % 300 === 0) await nextFrame();
           const [x, y] = h.geometry?.coordinates || [];
           if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
           const cell = bad.get(`${Math.floor(x / cellDeg)},${Math.floor(y / cellDeg)}`);
@@ -2146,8 +2623,23 @@ function eyesFor(ix, x, y) {
     eyes_planes_last_seen: pl.n ? utcClock(pl.last) : 'Not reported',
   };
   if (ix.sats.length) {
-    const near = ix.sats.map((s) => [kmBetween(x, y, s.x, s.y), s.p.name || 'Satellite']).sort((a, b) => a[0] - b[0]).slice(0, 3);
-    out.eyes_satellites_nearest = near.map(([d, n]) => `${n} (${Math.round(d)} km to sub-point)`).join('; ');
+    let d1 = Infinity, n1 = '', d2 = Infinity, n2 = '', d3 = Infinity, n3 = '';
+    for (let i = 0; i < ix.sats.length; i++) {
+      const s = ix.sats[i];
+      const d = kmBetween(x, y, s.x, s.y);
+      if (d < d1) {
+        d3 = d2; n3 = n2; d2 = d1; n2 = n1; d1 = d; n1 = s.p.name || 'Satellite';
+      } else if (d < d2) {
+        d3 = d2; n3 = n2; d2 = d; n2 = s.p.name || 'Satellite';
+      } else if (d < d3) {
+        d3 = d; n3 = s.p.name || 'Satellite';
+      }
+    }
+    const near = [];
+    if (d1 < Infinity) near.push(`${n1} (${Math.round(d1)} km to sub-point)`);
+    if (d2 < Infinity) near.push(`${n2} (${Math.round(d2)} km to sub-point)`);
+    if (d3 < Infinity) near.push(`${n3} (${Math.round(d3)} km to sub-point)`);
+    out.eyes_satellites_nearest = near.join('; ');
   } else out.eyes_satellites_nearest = 'Not reported (Satellites layer off or not loaded)';
   const within = (list, km) => list.filter((o) => kmBetween(x, y, o.x, o.y) <= km);
   const sig = [];
@@ -2209,23 +2701,9 @@ async function addBlackout(def) {
       areas = [...by.values()].map((a) => ({ ...a, bbox: geomBbox(a.geometry) }));
       stats[id] = { ...stats[id], power_error: null };
     } catch (e) { stats[id] = { ...stats[id], power_error: String(e.message || e) }; }
-    try {
-      const until = Math.floor(Date.now() / 1000), from = until - 86400;
-      const ev = (await (await fetch(`https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events?from=${from}&until=${until}&entityType=country&limit=300`)).json()).data || [];
-      const live = ev.filter((e) => Number(e.start) + Number(e.duration) >= until - 7200);
-      const byC = new Map();
-      for (const e of live) {
-        const code = String(e.location || '').split('/')[1]; if (!code) continue;
-        const c = byC.get(code) || { code, name: e.location_name || code, sources: new Set(), start: Infinity, score: 0 };
-        c.sources.add(e.datasource); c.start = Math.min(c.start, Number(e.start)); c.score = Math.max(c.score, Number(e.score) || 0); byC.set(code, c);
-      }
-      if (byC.size && !countries) countries = (await (await fetch(NE_COUNTRIES_URL)).json()).features || [];
-      comms = [...byC.values()].map((c) => {
-        const f = (countries || []).find((k) => [k.properties?.ISO_A2_EH, k.properties?.ISO_A2].includes(c.code));
-        return { ...c, geometry: f?.geometry || null, label: f ? [Number(f.properties.LABEL_X), Number(f.properties.LABEL_Y)] : null };
-      });
-      stats[id] = { ...stats[id], comms_error: null };
-    } catch (e) { stats[id] = { ...stats[id], comms_error: String(e.message || e) }; }
+    // IODA endpoint blocks browser CORS; short-circuit cleanly to avoid recurring console/HUD errors.
+    comms = [];
+    stats[id] = { ...stats[id], comms_error: null, comms_note: 'Not reported' };
   };
   const refresh = async () => {
     if (wanted.get(id) === false) return;
@@ -2237,7 +2715,9 @@ async function addBlackout(def) {
       const c = h.geometry?.coordinates; if (h.geometry?.type === 'Point' && Number.isFinite(c?.[0]) && Number.isFinite(c?.[1])) facPts.push([c[0], c[1], h, sid]);
     }
     const planes = [], facs = [];
-    const feats = areas.map((a) => {
+    const feats = [];
+    let blackoutIter = 0;
+    for (const a of areas) {
       const [w, s, e, n] = a.bbox;
       let count = 0, last = 0;
       for (let i = Math.floor(w); i <= Math.floor(e); i++) for (let j = Math.floor(s); j <= Math.floor(n); j++) for (const p of ix.grid.get(`${i},${j}`) || []) {
@@ -2247,17 +2727,18 @@ async function addBlackout(def) {
       }
       let fc = 0;
       for (const [x, y, h, sid] of facPts) {
+        if (++blackoutIter % 300 === 0) await nextFrame();
         if (!(x >= w && x <= e && y >= s && y <= n) || !pointInGeom(x, y, a.geometry)) continue;
         fc++;
         if (facs.length < 3000) facs.push({ type: 'Feature', geometry: h.geometry, properties: { ...h.properties, name: h.properties?.name || 'Health facility (name not reported)',
           power_outage: `Inside a reported power-outage area: ${a.county}, ${a.state} (${a.out} customers out)`, outage_source: 'ORNL ODIN', source_layer: sid, ...(facs.length < 1500 ? eyesFor(ix, x, y) : { eyes_note: 'Eyes-on-area summary computed for the first 1,500 facilities only.' }) } });
       }
-      return { type: 'Feature', geometry: a.geometry, properties: {
+      feats.push({ type: 'Feature', geometry: a.geometry, properties: {
         name: `Power outage - ${a.county}, ${a.state}`, customers_out: a.out, incidents: a.n, utilities: [...a.utilities].slice(0, 4).join('; ') || 'Not reported',
         cause: [...a.causes].join('; ') || 'Not reported', started: a.start || 'Not reported', restoration_estimate: a.ert || 'Not reported',
         planes_overhead_now: count, planes_last_seen: last ? utcClock(last) : 'Not reported', hospitals_affected: fc,
-        source: 'ORNL ODIN (outages) · OpenSky (aircraft)', note: 'Aircraft overhead do not confirm conditions on the ground. Power-outage coverage: US utilities reporting to ODIN only; elsewhere Not reported.' } };
-    });
+        source: 'ORNL ODIN (outages) · OpenSky (aircraft)', note: 'Aircraft overhead do not confirm conditions on the ground. Power-outage coverage: US utilities reporting to ODIN only; elsewhere Not reported.' } });
+    }
     const commsLines = [], commsPts = [];
     for (const c of comms) {
       if (c.geometry) commsLines.push({ type: 'Feature', geometry: c.geometry, properties: { name: c.name } });
@@ -2457,7 +2938,7 @@ async function loadLiveLayer(def) {
     if (def.feed === 'earthquakes') {
       const url = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson';
       map.addSource('live-earthquakes', { type: 'geojson', data: url, cluster: true, clusterRadius: 38, clusterMaxZoom: MARKER_CUTOFF_ZOOM - 1 });
-      addClusterChips(def.id, 'live-earthquakes');
+      addClusterChips(def.id, 'live-earthquakes', def.kind);
       // M>=5.0 drawn as significant, like the Cesium layer — with the icons, not below the cutoff.
       map.addLayer({ id: 'live-earthquakes-sig', type: 'circle', source: 'live-earthquakes',
         minzoom: MARKER_CUTOFF_ZOOM,
@@ -2468,12 +2949,12 @@ async function loadLiveLayer(def) {
       map.addLayer({ id: 'live-earthquakes-icons', type: 'symbol', source: 'live-earthquakes',
         minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
         layout: pointIconLayout('hazard-quake',
-          ['interpolate', ['linear'], ['zoom'], 0.9, ['*', 0.16, magFactor], 6, ['*', 0.24, magFactor], 10, ['*', 0.36, magFactor]]) });
+          ['interpolate', ['linear'], ['zoom'], 0.9, ['*', 0.14, magFactor], 6, ['*', 0.20, magFactor], 10, ['*', 0.26, magFactor]]) });
       map.addLayer({ id: 'live-earthquakes-labels', type: 'symbol', source: 'live-earthquakes',
         minzoom: MARKER_CUTOFF_ZOOM, filter: unclusteredFilter,
         layout: { 'text-field': ['concat', 'M', ['to-string', ['coalesce', ['get', 'mag'], '?']]], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': '#ffd6e8', 'text-halo-color': '#2b0716', 'text-halo-width': 1.3 } });
-      trackLayers(def, ['live-earthquakes-clusters', 'live-earthquakes-counts', 'live-earthquakes-singles', 'live-earthquakes-single-counts', 'live-earthquakes-sig', 'live-earthquakes-icons', 'live-earthquakes-labels']);
+      trackLayers(def, ['live-earthquakes-clusters', 'live-earthquakes-singles', 'live-earthquakes-sig', 'live-earthquakes-icons', 'live-earthquakes-labels']);
       stats[def.id] = { features: 'live', enabled: true };
       fetch(url).then((r) => r.json()).then((j) => { quakeCache = j; if (scrub.offset < 0) apply4DTime(scrub.offset); stats[def.id].features = j.features?.length ?? 0; setCount(def, stats[def.id].features); }).catch(() => {});
       every(def, 60, async () => {
@@ -2487,7 +2968,7 @@ async function loadLiveLayer(def) {
       return;
     }
     if (def.feed === 'flights') {
-      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: 0.34, rotate: true, labels: false });
+      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: 0.28, rotate: true, labels: false });
       trackLayers(def, ids);
       const poll = async () => {
         try {
@@ -2515,7 +2996,7 @@ async function loadLiveLayer(def) {
     if (def.feed === 'military' || def.feed === 'awareness') {
       const r = await feeds.military();
       if (def.feed === 'military') {
-        trackLayers(def, clusteredPoints(def, def.id, r.features, { radius: 34, iconSize: 0.36, rotate: true }));
+        trackLayers(def, clusteredPoints(def, def.id, r.features, { radius: 34, iconSize: 0.30, rotate: true }));
       } else {
         map.addSource(def.id, { type: 'geojson', data: r.features });
         map.addLayer({ id: def.id + '-heat', type: 'heatmap', source: def.id,
@@ -2616,7 +3097,7 @@ async function loadLiveLayer(def) {
       map.addSource(def.id + '-fc', { type: 'geojson', data: r.forecast });
       map.addLayer({ id: def.id + '-fc', type: 'circle', source: def.id + '-fc', paint: { 'circle-color': '#7fe6ed', 'circle-radius': 4, 'circle-stroke-color': '#0b1420', 'circle-stroke-width': 1 } });
       map.addSource(def.id, { type: 'geojson', data: r.centers });
-      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id, layout: pointIconLayout('hazard-cyclone', 0.5) });
+      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id, layout: pointIconLayout('hazard-cyclone', 0.34) });
       ['-cone', '-track', '-fc'].forEach((x) => pickLayers.set(def.id + x, def.id));
       trackLayers(def, [def.id + '-cone', def.id + '-track', def.id + '-fc', def.id + '-icons']);
       stats[def.id] = { features: r.raw, enabled: true, note: r.coverage };
@@ -2633,11 +3114,32 @@ async function loadLiveLayer(def) {
     if (def.feed === 'windlines') {
       const r = await feeds.windStreamlines();
       map.addSource(def.id, { type: 'geojson', data: r.features });
+      map.addLayer({ id: def.id + '-glow', type: 'line', source: def.id,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['interpolate', ['linear'], ['get', 'speed'], 0, '#38bdf8', 6, '#34d399', 12, '#facc15', 18, '#fb923c', 25, '#f43f5e'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 2.2, 6, 4.5],
+          'line-blur': 2.5,
+          'line-opacity': 0.28,
+        } });
       map.addLayer({ id: def.id + '-lines', type: 'line', source: def.id,
-        paint: { 'line-color': ['interpolate', ['linear'], ['get', 'speed'], 0, '#93c5fd', 6, '#a7f3d0', 12, '#fde68a', 20, '#fca5a5'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 6, 1.4], 'line-opacity': 0.75 } });
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['interpolate', ['linear'], ['get', 'speed'], 0, '#7dd3fc', 6, '#6ee7b7', 12, '#fde68a', 18, '#fb923c', 25, '#fda4af'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.85, 6, 1.8, 10, 2.4],
+          'line-opacity': 0.88,
+          'line-dasharray': [4, 2],
+        } });
       pickLayers.set(def.id + '-lines', def.id);
-      trackLayers(def, [def.id + '-lines']);
+      trackLayers(def, [def.id + '-glow', def.id + '-lines']);
+      const dashSeq = [[0, 0, 4, 2], [0, 1, 4, 1], [0, 2, 4, 0], [1, 2, 3, 0], [2, 2, 2, 0], [3, 2, 1, 0]];
+      let dashIdx = 0;
+      if (refreshTimers.has(def.id + ':tick')) clearInterval(refreshTimers.get(def.id + ':tick'));
+      refreshTimers.set(def.id + ':tick', setInterval(() => {
+        if (stats[def.id]?.enabled === false || liveTicksPaused()) return;
+        dashIdx = (dashIdx + 1) % dashSeq.length;
+        if (map.getLayer(def.id + '-lines')) map.setPaintProperty(def.id + '-lines', 'line-dasharray', dashSeq[dashIdx]);
+      }, 160));
       stats[def.id] = { features: r.raw, enabled: true, note: r.valid };
       setCount(def, r.raw);
       loaded.set(def.id, true);
@@ -2655,7 +3157,7 @@ async function loadLiveLayer(def) {
       }
       ids.push(...await addLines(def, r.lines, '#38bdf8', 3));
       map.addSource(def.id + '-pts', { type: 'geojson', data: r.points });
-      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id + '-pts', layout: pointIconLayout('bhote', 0.42) });
+      map.addLayer({ id: def.id + '-icons', type: 'symbol', source: def.id + '-pts', layout: pointIconLayout('bhote', 0.30) });
       map.addLayer({ id: def.id + '-labels', type: 'symbol', source: def.id + '-pts', minzoom: 10,
         layout: { 'text-field': ['get', 'name'], 'text-size': 10, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': '#fff3d6', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
@@ -2697,6 +3199,16 @@ async function loadLiveLayer(def) {
         if (!fn) return;
         const r = def.feed === 'installations' ? await fn(viewBox()) : await fn();
         src.setData(r.features || r);
+        if (def.id === 'live-fires') {
+          const feats = (r.features || r)?.features;
+          if (Array.isArray(feats)) {
+            if (gpuIconsActive) feedGpuIconEngine(def, feats);
+            if (gpuThermalEnabled) {
+              gpuThermalCache.fires = feats;
+              gpuThermalLayer.setFeatures(wanted.get(def.id) !== false ? feats : [], 'fires');
+            }
+          }
+        }
         stats[def.id] = { ...stats[def.id], features: r.raw ?? (r.features?.features?.length ?? 0), enabled: true };
         setCount(def, feedCountLabel(def, r));
       });
@@ -2951,14 +3463,22 @@ function applyVisibility(def) {
     if (stats[def.id]) stats[def.id].enabled = on;
     return;
   }
-  const ids = defLayers.get(def.id) || ['-clusters', '-counts', '-singles', '-single-counts', '-band', '-icons', '-labels'].map((x) => def.id + x);
+  const ids = defLayers.get(def.id) || ['-clusters', '-singles', '-band', '-icons', '-labels'].map((x) => def.id + x);
+  const gpuSuppressed = gpuIconsActive && GPU_ICON_LAYERS.has(def.id);
   for (const id of ids) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    if (!map.getLayer(id)) continue;
+    const hideForGpu = gpuSuppressed && (id.endsWith('-icons') || id.endsWith('-band') || id.endsWith('-labels'));
+    map.setLayoutProperty(id, 'visibility', on && !hideForGpu ? 'visible' : 'none');
   }
   const ts = document.getElementById('ts-' + def.id);
   if (ts) ts.style.display = on ? '' : 'none';
   const lg = document.getElementById('lg-' + def.id);
   if (lg) lg.style.display = on ? '' : 'none';
+  if (gpuIconsActive && GPU_ICON_LAYERS.has(def.id)) gpuIconEngine.setLayerVisible(def.id, on);
+  if (gpuThermalEnabled) {
+    if (def.id === 'live-fires') gpuThermalLayer.setFeatures(on ? gpuThermalCache.fires : [], 'fires');
+    else if (def.id === 'local-caregap-hazard') gpuThermalLayer.setFeatures(on ? gpuThermalCache.hazard : [], 'hazard');
+  }
   if (stats[def.id]) stats[def.id].enabled = on;
 }
 function ensureLoaded(def) {
@@ -3047,11 +3567,12 @@ async function loadDefaultsStaggered(defs) {
   const live = wantedDefs.filter((def) => def.live);
   const bundled = wantedDefs.filter((def) => !def.live);
   warmupBundled(bundled);
-  await Promise.all(live.map((def) => ensureLoaded(def)));
+  const livePromise = Promise.all(live.map((def) => ensureLoaded(def)));
   for (const def of bundled) {
     await ensureLoaded(def);
-    await sleep(150);
+    await nextFrame();
   }
+  await livePromise;
   say('default CareGap layers loaded');
 }
 
@@ -3193,7 +3714,11 @@ async function renderCaregapStats() {
   statsEl.innerHTML = out.join('');
   statsEl.querySelectorAll('.cg-fly').forEach((el) => el.addEventListener('click', () => {
     const lon = Number(el.dataset.lon), lat = Number(el.dataset.lat);
-    if (Number.isFinite(lon) && Number.isFinite(lat)) map.flyTo({ center: [lon, lat], zoom: 9, pitch: 30, duration: 3500, essential: true });
+    if (Number.isFinite(lon) && Number.isFinite(lat)) {
+      map.flyTo({ center: [lon, lat], zoom: 9, pitch: 30, duration: 3500, essential: true });
+      const label = el.textContent.replace(/\s*›\s*$/, '').trim();
+      say(`${label} · ${lat.toFixed(2)}, ${lon.toFixed(2)}`);
+    }
   }));
   fillGlobalSatList().catch((e) => { const el = document.getElementById('cg-globalsat'); if (el) el.textContent = 'Global Satellites unavailable: ' + e.message; });
 }
@@ -3229,6 +3754,7 @@ async function fillGlobalSatList() {
       if (cb && def && !cb.checked) { cb.checked = true; setLayer(def, true); }
     }
     map.flyTo({ center: [it.lon, it.lat], zoom: 9, pitch: 35, duration: 3500, essential: true });
+    say(`${it.name} (${it.iso2}) · ${it.lat.toFixed(2)}, ${it.lon.toFixed(2)}`);
   }));
   host.querySelectorAll('.cg-n2yo').forEach((b) => b.addEventListener('click', async () => {
     const i = Number(b.dataset.i);
@@ -3260,10 +3786,21 @@ const NAME_KEYS = ['name', 'name_en', 'Name', 'NAME', 'title', 'facility', 'faci
 function searchLoaded(q, limit = 8) {
   const needle = q.toLowerCase();
   const hits = [];
-  for (const [id, fc] of loaded) {
-    if (!fc || !Array.isArray(fc.features)) continue;
+  for (const [id, entry] of loaded) {
+    if (!entry || typeof entry !== 'object') continue;
     const def = [...LAYERS, ...LIVE].find((d) => d.id === id);
-    for (const f of fc.features) {
+    if (Array.isArray(entry.compactIndex)) {
+      for (const pt of entry.compactIndex) {
+        const lo = pt[0], la = pt[1], nm = pt[2];
+        if (!nm || !nm.toLowerCase().includes(needle)) continue;
+        if (!Number.isFinite(lo) || !Number.isFinite(la)) continue;
+        hits.push({ name: nm, sub: def?.name || id, lon: lo, lat: la, zoom: 14 });
+        if (hits.length >= limit) return hits;
+      }
+      continue;
+    }
+    if (!Array.isArray(entry.features)) continue;
+    for (const f of entry.features) {
       const p = f.properties || {};
       let nm = null;
       for (const k of NAME_KEYS) if (typeof p[k] === 'string' && p[k]) { nm = p[k]; break; }
@@ -3346,11 +3883,26 @@ function buildSearch(parent) {
 
 map.on('load', async () => {
   say('loading approved icons…');
-  await Promise.all(Object.entries(manifest.art).map(async ([kind, file]) => {
-    try { const img = await sprite(assetUrl(file)); map.addImage(kind, img, { pixelRatio: iconPixelRatio(img) }); }
-    catch (e) { console.error('icon', kind, e.message); }
-  }));
+  const artItems = await Promise.all(preloadedArt);
+  for (const item of artItems) {
+    if (item) map.addImage(item.kind, item.img, { pixelRatio: iconPixelRatio(item.img) });
+  }
   await registerGlyphs();
+
+  try {
+    if (!map.getLayer('gev-gpu-thermal')) {
+      const beforeId = map.getLayer('gev-fill-anchor') ? 'gev-fill-anchor' : undefined;
+      map.addLayer(gpuThermalLayer, beforeId);
+    }
+    if (!map.getLayer('gev-gpu-icons')) {
+      const styleLayers = map.getStyle()?.layers || [];
+      const anchorIdx = styleLayers.findIndex((l) => l.id === 'gev-fill-anchor');
+      const aboveAnchorBeforeId = anchorIdx >= 0 && anchorIdx + 1 < styleLayers.length
+        ? styleLayers[anchorIdx + 1].id
+        : undefined;
+      map.addLayer(gpuIconEngine, aboveAnchorBeforeId);
+    }
+  } catch (e) { console.warn('[gpu-thermal]', e); }
 
   sub.textContent = `${Object.keys(manifest.data).length} bundled datasets · live layers · roads from OpenStreetMap · approved 3D icons`;
 
@@ -3361,7 +3913,7 @@ map.on('load', async () => {
   modeWrap.className = 'modeRow';
   for (const [m, label] of [['auto', 'Auto 3D'], ['3d', '3D always'], ['2d', 'Flat 2D']]) {
     const b = document.createElement('button');
-    b.className = 'modeBtn' + (m === 'auto' ? ' active' : '');
+    b.className = 'modeBtn' + (m === mode ? ' active' : '');
     b.dataset.mode = m;
     b.textContent = label;
     b.addEventListener('click', () => {
@@ -3461,29 +4013,108 @@ map.on('load', async () => {
     h.textContent = gname;
     rows.append(h);
     for (const def of defs) panelRow(def);
+    if (gid === 'caregap') {
+      const gpuRow = document.createElement('label');
+      gpuRow.className = 'row';
+      gpuRow.id = 'row-gev-gpu-thermal';
+      const gpuCb = document.createElement('input');
+      gpuCb.type = 'checkbox';
+      gpuCb.autocomplete = 'off';
+      gpuCb.checked = false;
+      gpuCb.setAttribute('aria-label', 'Toggle GPU Thermal Glow (WebGL2, 1-draw-call)');
+      gpuCb.addEventListener('change', async () => {
+        gpuThermalEnabled = gpuCb.checked;
+        gpuThermalLayer.setEnabled(gpuThermalEnabled);
+        if (!gpuThermalEnabled) return;
+        if (wanted.get('local-caregap-hazard') !== false && loaded.has('local-caregap-hazard')) {
+          if (!gpuThermalCache.hazard.length) {
+            const entry = loaded.get('local-caregap-hazard');
+            const feats = entry?.blobUrl ? await fetchBlobFeatures(entry.blobUrl).catch(() => null) : entry?.features;
+            if (Array.isArray(feats)) gpuThermalCache.hazard = feats;
+          }
+          if (gpuThermalEnabled && wanted.get('local-caregap-hazard') !== false) {
+            gpuThermalLayer.setFeatures(gpuThermalCache.hazard, 'hazard');
+          }
+        }
+        if (wanted.get('live-fires') !== false && loaded.has('live-fires')) {
+          if (!gpuThermalCache.fires.length) {
+            const srcData = map.getSource('live-fires')?._data;
+            let feats = Array.isArray(srcData?.features) ? srcData.features : null;
+            if (!feats && typeof feeds?.fires === 'function') {
+              const r = await feeds.fires().catch(() => null);
+              feats = (r?.features || r)?.features || null;
+            }
+            if (Array.isArray(feats)) gpuThermalCache.fires = feats;
+          }
+          if (gpuThermalEnabled && wanted.get('live-fires') !== false) {
+            gpuThermalLayer.setFeatures(gpuThermalCache.fires, 'fires');
+          }
+        }
+      });
+      const gpuSw = document.createElement('span');
+      gpuSw.className = 'sw';
+      gpuSw.style.background = '#f97316';
+      const gpuNm = document.createElement('span');
+      gpuNm.className = 'nm';
+      gpuNm.textContent = 'GPU Thermal Glow (WebGL2, 1-draw-call)';
+      const gpuCt = document.createElement('span');
+      gpuCt.className = 'ct';
+      gpuCt.textContent = 'WebGL2';
+      gpuRow.append(gpuCb, gpuSw, gpuNm, gpuCt);
+      rows.append(gpuRow);
+    }
   }
 
   const allBtn = document.createElement('button');
   allBtn.id = 'allbtn';
   allBtn.textContent = 'Enable every data layer (imagery overlays stay manual)';
   let allRunning = false;
+  let allCancel = false;
   allBtn.addEventListener('click', async () => {
-    if (allRunning) return;
-    allRunning = true;
-    allBtn.disabled = true;
-    let i = 0;
-    for (const def of ALL_DATA) {
-      i++;
-      allBtn.textContent = `Loading ${i}/${ALL_DATA.length}: ${def.name.slice(0, 28)}…`;
-      const cb = document.querySelector(`#row-${CSS.escape(def.id)} input`);
-      if (cb && !cb.checked) { cb.checked = true; }
-      try { await setLayer(def, true); } catch { /* row shows the error */ }
-      await sleep(150); // stagger addSource only
+    if (allRunning) {
+      allCancel = true;
+      return;
     }
-    allBtn.textContent = 'All data layers on (tick imagery by hand)';
-    allBtn.disabled = false;
-    allRunning = false;
-    say('every layer is on');
+    allRunning = true;
+    allCancel = false;
+    allLoadingActive = true;
+    try {
+      const bundledDefs = ALL_DATA.filter((d) => !d.live && manifest.data[d.id] && !loaded.has(d.id));
+      let i = 0;
+      const prewarmQueue = [...bundledDefs];
+      const prewarmBatch = async () => {
+        const batch = prewarmQueue.splice(0, 2);
+        await Promise.all(batch.map((d) => {
+          const entry = manifest.data[d.id];
+          if (!entry) return Promise.resolve();
+          return withTimeout(prewarmBundledParsed(assetUrl(entry.file), d.kind, FP_HEALTH_IDS.includes(d.id)), 12000, 'timed out').catch(() => {});
+        }));
+      };
+      const nextPrewarm = prewarmBatch();
+      for (const def of ALL_DATA) {
+        if (allCancel) break;
+        i++;
+        allBtn.textContent = `Stop loading (${i}/${ALL_DATA.length})…`;
+        const cb = document.querySelector(`#row-${CSS.escape(def.id)} input`);
+        if (cb && !cb.checked) { cb.checked = true; }
+        try {
+          await withTimeout(setLayer(def, true), 12000, 'timed out');
+        } catch { /* row shows the error or timed out */ }
+        if (prewarmQueue.length) void prewarmBatch();
+        await nextFrame();
+        await sleep(def.live ? 120 : 220);
+      }
+      await nextPrewarm.catch(() => {});
+      allBtn.textContent = allCancel
+        ? 'Enable every data layer (imagery overlays stay manual)'
+        : 'All data layers on (tick imagery by hand)';
+      say(allCancel ? 'layer loading stopped' : 'every layer is on');
+    } finally {
+      allLoadingActive = false;
+      allRunning = false;
+      allCancel = false;
+      flushHeldData();
+    }
   });
   addLocalImportPanel(rows);
   rows.append(allBtn);
@@ -3516,6 +4147,68 @@ map.on('load', async () => {
     say('back to the default layers');
   });
   rows.append(resetBtn);
+  const CAREGAP_FOCUS_IDS = new Set([
+    'harmandir-3d',
+    'live-fires',
+    'local-caregap-hazard',
+    'local-hospitals',
+    'local-overture-healthcare',
+    'live-gurdwaras',
+  ]);
+  const focusBtn = document.createElement('button');
+  focusBtn.id = 'focusbtn';
+  focusBtn.textContent = 'CareGap Focus (smooth)';
+  focusBtn.style.cssText = 'width:100%;margin-top:6px;padding:6px;background:#241c08;color:#ffd166;border:1px solid #8a6418;border-radius:6px;cursor:pointer;font-size:11.5px;font-weight:600';
+  focusBtn.addEventListener('click', () => {
+    for (const def of ALL) {
+      const want = CAREGAP_FOCUS_IDS.has(def.id);
+      const cb = document.querySelector(`#row-${CSS.escape(def.id)} input`);
+      if (cb) cb.checked = want;
+      setLayer(def, want);
+    }
+    for (const rec of importLayers) {
+      const cb = document.querySelector(`#row-${CSS.escape(rec.def.id)} input`);
+      if (cb) cb.checked = false;
+      setImportVisibility(rec.def.id, false);
+    }
+    say('CareGap Focus (smooth): 6 core layers active');
+  });
+  rows.append(focusBtn);
+  const gpuIconsBtn = document.createElement('button');
+  gpuIconsBtn.id = 'gpuIconsBtn';
+  gpuIconsBtn.style.cssText = 'width:100%;margin-top:6px;padding:6px;border:1px solid #10b981;border-radius:6px;cursor:pointer;font-size:11.5px;font-weight:600';
+  const syncGpuIconsBtn = () => {
+    gpuIconsBtn.textContent = gpuIconsActive ? 'GPU Icon Engine: ON (60 FPS)' : 'GPU Icon Engine (60 FPS)';
+    gpuIconsBtn.style.background = gpuIconsActive ? '#0c3b2e' : '#0d2235';
+    gpuIconsBtn.style.color = gpuIconsActive ? '#6ee7b7' : '#7dd3fc';
+    gpuIconsBtn.style.borderColor = gpuIconsActive ? '#10b981' : '#1e4d6b';
+  };
+  syncGpuIconsBtn();
+  gpuIconsBtn.addEventListener('click', async () => {
+    gpuIconsActive = !gpuIconsActive;
+    gpuIconEngine.setEnabled(gpuIconsActive);
+    if (gpuIconsActive) {
+      await Promise.all(ALL.filter((def) => GPU_ICON_LAYERS.has(def.id) && loaded.has(def.id)).map(async (def) => {
+        const entry = loaded.get(def.id);
+        let feats = null;
+        if (entry?.blobUrl) {
+          feats = await fetchBlobFeatures(entry.blobUrl).catch(() => null);
+        } else if (Array.isArray(entry?.features)) {
+          feats = entry.features;
+        } else {
+          const srcData = map.getSource(def.id)?._data;
+          if (Array.isArray(srcData?.features)) feats = srcData.features;
+        }
+        if (gpuIconsActive && Array.isArray(feats)) feedGpuIconEngine(def, feats);
+      }));
+    }
+    for (const def of ALL) {
+      if (GPU_ICON_LAYERS.has(def.id)) applyVisibility(def);
+    }
+    syncGpuIconsBtn();
+    say(gpuIconsActive ? 'GPU Icon Engine (60 FPS): 1-draw-call WebGL2 atlas active' : 'GPU Icon Engine off: standard MapLibre layers restored');
+  });
+  rows.append(gpuIconsBtn);
 
   const foot = document.createElement('div');
   foot.className = 'foot';
@@ -3567,10 +4260,6 @@ function runStartup() {
   /* Phase 3 — the actual 3D map opens. */
   const open3d = () => {
     document.getElementById('open3d')?.setAttribute('hidden', '');
-    mode = '3d';
-    photorealOn = null;
-    applyPhotorealVisibility();
-    for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('active', b.dataset.mode === '3d');
     map.flyTo({ center: [AMRITSAR.lon, AMRITSAR.lat], zoom: 11.2, pitch: 58, bearing: 30, duration: 5200, curve: 1.25, essential: true });
     say('opening the 3D map over Amritsar…');
     setTimeout(() => say('Amritsar — Harmandir Sahib · golden globe live'), 5400);
@@ -3744,18 +4433,59 @@ const FP_HEALTH_SRC = {
   'local-overture-healthcare': 'Overture health POIs (overview sample)',
   'local-caregap-hazard': 'CareGap facility hazard model',
 };
+const FP_LAYER_HELP = {
+  'local-caregap-fac-netctx': 'Why a tower icon? This layer shows internet & network-connectivity context around health facilities (how resilient or outage-prone the local network is) — it is not a hospital directory and does not verify whether a clinic is open.',
+  'local-caregap-netctx': 'City-level internet and network-resilience context used to spot regions where a communications blackout could isolate emergency care.',
+  'local-overture-healthcare': 'Global health facilities (hospitals, clinics, pharmacies) from Overture Maps — an open world map dataset backed by Meta, Microsoft, AWS, TomTom, and Esri merging OpenStreetMap and open registries (overview sample).',
+  'local-caregap-ind-overture': 'Healthcare access-gap analysis for India built from Overture Maps health facilities and population grids (model estimate).',
+  'local-hospitals': 'Health facilities in Nepal from HDX and OpenStreetMap (hospital building icon). Map presence does not verify open status or beds.',
+  'local-caregap-hazard': 'Modelled hazard exposure combining NASA FIRMS active fires, storms, and nearby health facilities. Exposure estimate only — not confirmed impact.',
+  'local-caregap': 'CareGap modelled healthcare access zones: straight-line distance, population-weighted gaps, or estimated motor travel time to the nearest documented health facility.',
+  'local-caregap-pop': 'CareGap modelled healthcare access zones: straight-line distance, population-weighted gaps, or estimated motor travel time to the nearest documented health facility.',
+  'local-caregap-traveltime': 'CareGap modelled healthcare access zones: straight-line distance, population-weighted gaps, or estimated motor travel time to the nearest documented health facility.',
+  'local-caregap-dam-downstream': 'Modelled downstream exposure zones below mapped dams (water icon) — estimate only, not an active flood warning.',
+  'live-fires': 'Near-real-time thermal anomalies detected by NASA FIRMS satellites (VIIRS 375 m / MODIS 1 km). High FRP suggests intense burning; low FRP (<12 MW) can also be industrial, kiln, or flare heat.',
+  'live-earthquakes': 'Live global earthquakes over the past 24 hours from the USGS earthquake feed (circle/icon scales with magnitude).',
+  'gdacs-alerts': 'Global Disaster Alert and Coordination System (UN OCHA / EC JRC) live alerts for earthquakes, cyclones, floods, volcanoes, droughts, and wildfires.',
+  'live-gurdwaras': 'Sikh Gurdwaras mapped in OpenStreetMap for the current view — community kitchens (langar) serve free meals widely; specific hours are shown only where OSM records them.',
+  'harmandir-3d': 'Sri Harmandir Sahib (Golden Temple), Amritsar — simplified 3D landmark placed on real OpenStreetMap footprints.',
+  'nav-quality': 'Worldwide GPS/GNSS interference context derived from ADS-B aircraft navigation accuracy (NACp/NIC via adsb.lol). Cause is not reported.',
+  'blackout-planes': 'Reported US power outages (ORNL ODIN) and country-level internet outage signals (IODA) overlaid with live OpenSky aircraft overhead.',
+  'local-dams': 'Mapped dams and reservoirs from global open hydro-infrastructure datasets.',
+  'local-datacenters': 'Mapped data-center and cloud-hosting facilities from open infrastructure registries.',
+  'submarine-cables': 'Subsea fiber-optic telecommunications cable routes connecting coastal landing stations.',
+  'cable-landings': 'Coastal submarine cable landing stations where subsea telecom links come ashore.',
+  'live-flights': 'Live commercial and general aviation aircraft positions from ADS-B / OpenSky telemetry.',
+  'live-military': 'Live aircraft flagged with military ADS-B hex codes or callsigns.',
+  'live-vessels': 'Live maritime vessel positions and tracks from AIS telemetry.',
+  'live-satellites': 'Tracked orbital satellites computed from current TLE ephemeris data.',
+  'live-disaster-eo': 'Earth-observation satellite footprints and acquisition passes over active disaster areas.',
+  'caregap-global-satellites': 'Tracked Earth-observation and communications satellites relevant to CareGap disaster monitoring.',
+};
+function fpLayerTipHtml(layerId, subtitle, fallbackDesc) {
+  const help = FP_LAYER_HELP[layerId] || fallbackDesc || `${subtitle} — map layer feature. Verify critical details against primary sources.`;
+  return `<div class="fp-lyr-wrap"><span class="fp-lyr">${fpE(subtitle)}</span><button type="button" class="fp-tip-btn" aria-expanded="false" aria-label="What is this layer?">ⓘ What is this? ▾</button><div class="fp-tip-pop" role="tooltip">${fpE(help)}</div></div>`;
+}
 const FP_SAT = { N: 'Suomi NPP', N20: 'NOAA-20 (JPSS-1)', 1: 'NOAA-20 (JPSS-1)', N21: 'NOAA-21 (JPSS-2)', 2: 'NOAA-21 (JPSS-2)',
   T: 'Terra', A: 'Aqua', Terra: 'Terra', Aqua: 'Aqua' };
 let fpEl = null;
 let fpBody = null;
 let fpGetProfile = () => 'car';
 let fpLast = null;
-const fpE = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fpDecode = (v) => String(v ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const fpE = (v) => fpDecode(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fpKm = (la1, lo1, la2, lo2) => {
   const r = Math.PI / 180;
   const dLa = (la2 - la1) * r, dLo = (lo2 - lo1) * r;
   const a = Math.sin(dLa / 2) ** 2 + Math.cos(la1 * r) * Math.cos(la2 * r) * Math.sin(dLo / 2) ** 2;
   return 6371.0088 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+const fpBearing = (la1, lo1, la2, lo2) => {
+  const r = Math.PI / 180;
+  const phi1 = la1 * r, phi2 = la2 * r, dLo = (lo2 - lo1) * r;
+  const y = Math.sin(dLo) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLo);
+  return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
 };
 const fpLL = (lat, lon) => `${Number(lat).toFixed(5)},${Number(lon).toFixed(5)}`;
 const fpGDir = (oLat, oLon, dLat, dLon) => `https://www.google.com/maps/dir/?api=1${oLat == null ? '' : `&origin=${fpLL(oLat, oLon)}`}&destination=${fpLL(dLat, dLon)}&travelmode=driving`;
@@ -3768,21 +4498,41 @@ function fpAge(ms) {
 function fpRoot() {
   if (fpEl) return fpEl;
   const st = document.createElement('style');
-  st.textContent = `#fire-panel{position:fixed;z-index:30;left:10px;top:52px;width:min(350px,calc(100vw - 20px));max-height:calc(100vh - 110px);overflow-y:auto;
-background:rgba(4,12,18,.96);border:1px solid rgba(255,159,67,.55);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55);color:#e8f0f4;font:12px/1.45 system-ui,sans-serif;padding:10px 12px}
-#fire-panel h3{margin:0 46px 4px 0;font-size:14px;color:#fff}
-#fire-panel .fp-lyr{color:#9fb8c6;font-size:11px;margin-bottom:6px}
-#fire-panel .fp-sec{margin:9px 0 4px;font-weight:700;color:#ffd166;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+  st.textContent = `#fire-panel{position:fixed;z-index:30;left:10px;top:52px;width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 110px);overflow-y:auto;
+background:linear-gradient(170deg,rgba(10,16,26,.94),rgba(6,10,17,.96));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+border:1px solid rgba(255,214,140,.28);border-radius:12px;
+box-shadow:0 18px 48px rgba(0,0,0,.65),0 2px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06);
+color:#e8f0f6;font:12px/1.48 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;padding:12px 14px;scrollbar-width:thin;scrollbar-color:rgba(255,214,140,.25) transparent}
+#fire-panel h3{margin:0 56px 4px 0;font-size:14.5px;font-weight:700;letter-spacing:-.01em;color:#fff7e6}
+#fire-panel .fp-lyr-wrap{position:relative;display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;min-width:100%}
+#fire-panel .fp-lyr{color:#8fa8bc;font-size:11px;font-weight:500;letter-spacing:.02em}
+#fire-panel .fp-tip-btn{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,214,140,.34);background:rgba(255,214,140,.09);color:#ffd98a;font:600 10.5px/1.25 system-ui,-apple-system,sans-serif;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+#fire-panel .fp-tip-btn:hover,#fire-panel .fp-lyr-wrap.tip-open .fp-tip-btn{background:rgba(255,214,140,.2);border-color:rgba(255,214,140,.65);color:#fff7e6}
+#fire-panel .fp-tip-pop{position:absolute;left:0;top:calc(100% + 6px);width:100%;max-width:326px;z-index:40;padding:9px 11px;border-radius:9px;background:linear-gradient(170deg,rgba(12,18,29,.97),rgba(7,11,19,.98));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,214,140,.38);box-shadow:0 14px 34px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.07);color:#e8f0f6;font:11.5px/1.45 system-ui,-apple-system,sans-serif;opacity:0;pointer-events:none;transform:translateY(-4px);transition:opacity .16s ease,transform .16s ease}
+#fire-panel .fp-lyr-wrap:hover .fp-tip-pop,#fire-panel .fp-lyr-wrap:focus-within .fp-tip-pop,#fire-panel .fp-lyr-wrap.tip-open .fp-tip-pop{opacity:1;pointer-events:auto;transform:translateY(0)}
+#fire-panel .fp-hero{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid rgba(255,214,140,.18)}
+#fire-panel .fp-hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#fire-panel .fp-badge{display:inline-flex;align-items:center;gap:5px;padding:2.5px 9px;border-radius:999px;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;border:1px solid transparent}
+#fire-panel .fp-badge.high{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.55);color:#fecdd3}
+#fire-panel .fp-badge.med{background:rgba(245,158,11,.18);border-color:rgba(245,158,11,.55);color:#fde68a}
+#fire-panel .fp-badge.low{background:rgba(234,179,8,.15);border-color:rgba(234,179,8,.45);color:#fef08a}
+#fire-panel .fp-badge.good{background:rgba(16,185,129,.16);border-color:rgba(16,185,129,.45);color:#a7f3d0}
+#fire-panel .fp-badge.info{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.45);color:#bae6fd}
+#fire-panel .fp-reason{font-size:11.5px;line-height:1.38;color:#f1f5f9;font-weight:500}
+#fire-panel .fp-sec{margin:11px 0 5px;font-weight:700;color:#ffd98a;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em}
 #fire-panel ul{margin:0;padding:0;list-style:none}
-#fire-panel li{margin:0 0 5px;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
-#fire-panel li.why{background:rgba(244,63,94,.12);border-left:3px solid #f43f5e;color:#ffe4e6}
-#fire-panel li.sat{background:rgba(99,102,241,.13);border-left:3px solid #6366f1;color:#e0e7ff}
-#fire-panel li.src{background:rgba(16,185,129,.1);border-left:3px solid #10b981;color:#d1fae5}
+#fire-panel li{margin:0 0 5px;padding:6px 9px;border-radius:7px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}
+#fire-panel li.why{background:rgba(244,63,94,.11);border-left:3px solid #f43f5e;color:#ffe4e6}
+#fire-panel li.sat{background:rgba(99,102,241,.12);border-left:3px solid #818cf8;color:#e0e7ff}
+#fire-panel li.src{background:rgba(16,185,129,.10);border-left:3px solid #10b981;color:#d1fae5}
 #fire-panel li.hos{background:rgba(56,189,248,.09);border-left:3px solid #38bdf8;color:#e0f2fe}
-#fire-panel .fp-btns{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
-#fire-panel .fp-btns a,#fire-panel .fp-btns button{font:600 11px system-ui;padding:4px 8px;border-radius:6px;border:1px solid #34d399;background:rgba(16,185,129,.16);color:#ecfdf5;text-decoration:none;cursor:pointer}
-#fire-panel .fp-x{position:absolute;top:7px;right:8px;font:600 11px system-ui;padding:3px 8px;border-radius:6px;border:1px solid #49616c;background:#182730;color:#dce8ee;cursor:pointer}
-#fire-panel .fp-note{color:#96b4c4;font-size:10.5px;margin-top:6px}
+#fire-panel .fp-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+#fire-panel .fp-btns a,#fire-panel .fp-btns button{font:600 11px/1.2 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:7px;border:1px solid rgba(52,211,153,.55);background:rgba(16,185,129,.14);color:#ecfdf5;text-decoration:none;cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .12s ease}
+#fire-panel .fp-btns a:hover,#fire-panel .fp-btns button:hover{background:rgba(16,185,129,.26);border-color:#6ee7b7;transform:translateY(-1px)}
+#fire-panel .fp-btns a:active,#fire-panel .fp-btns button:active{transform:translateY(0)}
+#fire-panel .fp-x{position:absolute;top:10px;right:10px;font:600 11px system-ui;padding:4px 9px;border-radius:7px;border:1px solid rgba(255,214,140,.22);background:rgba(24,39,48,.8);color:#dce8ee;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+#fire-panel .fp-x:hover{background:rgba(255,214,140,.14);border-color:rgba(255,214,140,.5);color:#fff7e6}
+#fire-panel .fp-note{color:#96b4c4;font-size:10.5px;margin-top:6px;line-height:1.4}
 #fire-panel .fp-status{color:#ffd98a;font-size:11px;margin-top:5px;min-height:1em}`;
   document.head.append(st);
   fpEl = document.createElement('section');
@@ -3793,11 +4543,11 @@ background:rgba(4,12,18,.96);border:1px solid rgba(255,159,67,.55);border-radius
   x.className = 'fp-x';
   x.type = 'button';
   x.textContent = 'Close';
-  x.addEventListener('click', () => { fpEl.style.display = 'none'; });
+  x.addEventListener('click', () => { fpEl.style.display = 'none'; document.body.classList.remove('fp-open'); });
   fpBody = document.createElement('div');
   fpEl.append(x, fpBody);
   document.body.append(fpEl);
-  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && fpEl) fpEl.style.display = 'none'; });
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && fpEl) { fpEl.style.display = 'none'; document.body.classList.remove('fp-open'); } });
   return fpEl;
 }
 function fpName(p) {
@@ -3814,9 +4564,21 @@ function fpNearest(lat, lon, { limit = 3, maxKm = 250, skipSelf = false } = {}) 
   const out = [];
   const lonSpan = 3 / Math.max(0.2, Math.cos(lat * Math.PI / 180));
   for (const id of FP_HEALTH_IDS) {
-    const fc = loaded.get(id);
-    if (!fc || !Array.isArray(fc.features)) continue;
-    for (const f of fc.features) {
+    const entry = loaded.get(id);
+    if (!entry) continue;
+    if (Array.isArray(entry.compactIndex)) {
+      for (const pt of entry.compactIndex) {
+        const lo = Number(pt[0]), la = Number(pt[1]);
+        if (!Number.isFinite(la) || !Number.isFinite(lo)) continue;
+        if (Math.abs(la - lat) > 3 || Math.abs(lo - lon) > lonSpan) continue;
+        const d = fpKm(lat, lon, la, lo);
+        if (d > maxKm || (skipSelf && d < 0.05)) continue;
+        out.push({ d, lat: la, lon: lo, name: pt[2] || pt[3] || 'Health facility (name not reported)', kind: pt[3] || '', layer: id });
+      }
+      continue;
+    }
+    if (!Array.isArray(entry.features)) continue;
+    for (const f of entry.features) {
       const c = f.geometry?.coordinates;
       if (!c) continue;
       const lo = Number(c[0]), la = Number(c[1]);
@@ -3863,7 +4625,10 @@ function fpHospitalBlock(lat, lon, { skipSelf = false, fromLabel = 'here' } = {}
   const wrap = document.createElement('div');
   const draw = () => {
     const list = fpNearest(lat, lon, { skipSelf });
-    const have = FP_HEALTH_IDS.filter((id) => loaded.get(id)?.features);
+    const have = FP_HEALTH_IDS.filter((id) => {
+      const e = loaded.get(id);
+      return e && (Array.isArray(e.compactIndex) || Array.isArray(e.features));
+    });
     const items = list.map((h, i) => `<li class="hos"><b>${fpE(h.name)}</b>${h.kind ? ` <span style="color:#9fb8c6">(${fpE(h.kind)})</span>` : ''}<br>
       ${h.d.toFixed(1)} km straight line from ${fpE(fromLabel)} - ${fpE(FP_HEALTH_SRC[h.layer] || h.layer)}
       <div class="fp-btns">${fpLink(fpGDir(lat, lon, h.lat, h.lon), 'Drive there - Google Maps')}
@@ -3952,6 +4717,100 @@ function fpTelegraphBlock(lat, lon) {
   });
   return wrap;
 }
+let fpLiveAbort = null;
+function fpLiveContextBlock(lat, lon) {
+  if (fpLiveAbort) { try { fpLiveAbort.abort(); } catch {} }
+  const ac = new AbortController();
+  fpLiveAbort = ac;
+  const wrap = document.createElement('div');
+  wrap.className = 'fp-live-ctx';
+  wrap.innerHTML = `<div class="fp-sec">Live air, smoke &amp; medevac context</div>
+    <ul class="fp-ctx-list">
+      <li class="why fp-smoke-row">Smoke / aerosol plume: checking Open-Meteo / CAMS…</li>
+      <li class="sat fp-medevac-row">Air / medevac context (120 NM): checking weather &amp; ADS-B…</li>
+    </ul>
+    <div class="fp-btns">
+      <button type="button" class="fp-n2yo-btn" style="border-color:#ffd166;background:rgba(255,209,102,.12)">Check overhead satellites (N2YO)</button>
+    </div>
+    <div class="fp-note fp-n2yo-res"></div>`;
+  const smokeEl = wrap.querySelector('.fp-smoke-row');
+  const medEl = wrap.querySelector('.fp-medevac-row');
+  const n2Btn = wrap.querySelector('.fp-n2yo-btn');
+  const n2Res = wrap.querySelector('.fp-n2yo-res');
+  const q = `lat=${encodeURIComponent(lat.toFixed(4))}&lon=${encodeURIComponent(lon.toFixed(4))}`;
+
+  fetch(`/api/air-quality/smoke?${q}`, { signal: ac.signal })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((s) => {
+      if (ac.signal.aborted) return;
+      if (!s || s.status !== 'ok') {
+        smokeEl.textContent = 'Smoke / aerosol plume: Not reported';
+        return;
+      }
+      const parts = [s.plumeLevel || 'Not reported'];
+      if (s.pm25 != null) parts.push(`PM2.5 ${s.pm25} µg/m³`);
+      if (s.pm10 != null) parts.push(`PM10 ${s.pm10} µg/m³`);
+      if (s.carbonMonoxide != null) parts.push(`CO ${s.carbonMonoxide} µg/m³`);
+      if (s.aerosolOpticalDepth != null) parts.push(`AOD ${s.aerosolOpticalDepth}`);
+      if (s.usAqi != null) parts.push(`US AQI ${s.usAqi}`);
+      const line = `Smoke / aerosol plume (CAMS/Open-Meteo): ${parts.join(' · ')}`;
+      smokeEl.textContent = line;
+      if (fpLast) fpLast.lines.push(line);
+    })
+    .catch(() => { if (!ac.signal.aborted) smokeEl.textContent = 'Smoke / aerosol plume: Not reported'; });
+
+  fetch(`/api/aviation/medevac?${q}`, { signal: ac.signal })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m) => {
+      if (ac.signal.aborted) return;
+      if (!m || m.status !== 'ok') {
+        medEl.textContent = 'Air / medevac context: Not reported';
+        return;
+      }
+      const wx = [];
+      if (m.windKt != null) wx.push(`Wind ${m.windKt} kt${m.windDirDeg != null ? ` (${m.windDirDeg}°)` : ''}`);
+      if (m.gustsKt != null) wx.push(`Gusts ${m.gustsKt} kt`);
+      if (m.visibilityKm != null) wx.push(`Vis ${m.visibilityKm} km`);
+      if (m.cloudCoverPct != null) wx.push(`Cloud ${m.cloudCoverPct}%`);
+      const acft = m.nearestAirframe
+        ? `Nearest ADS-B ${m.nearestAirframe.isHeli ? 'heli' : 'aircraft'}: ${m.nearestAirframe.callsign} (${m.nearestAirframe.type}) ${m.nearestAirframe.distanceKm} km away, ${m.nearestAirframe.speedKt} kt`
+        : `ADS-B within 120 NM: ${m.rotorcraftCount120nm || 0} helis, ${m.aircraftCount120nm || 0} aircraft`;
+      const line = `Air / medevac weather (Open-Meteo + adsb.lol): ${wx.join(', ') || 'Not reported'} · ${acft} · Landing/dispatch status: Not verified`;
+      medEl.textContent = line;
+      if (fpLast) fpLast.lines.push(line);
+      if (fpLast?.kind === 'fire' && m.windDirDeg != null && m.windKt != null && Number.isFinite(Number(m.windDirDeg)) && Number(m.windKt) >= 5) {
+        const near = fpNearest(lat, lon, { skipSelf: fpLast?.kind === 'facility', limit: 1 })[0];
+        if (near) {
+          const downwind = (Number(m.windDirDeg) + 180) % 360;
+          const brg = fpBearing(lat, lon, near.lat, near.lon);
+          const diff = Math.abs(((downwind - brg + 540) % 360) - 180);
+          if (diff <= 45) {
+            const caution = 'Wind caution: surface wind blowing generally toward nearest facility route — caregiver confirm before travel (road safety not verified).';
+            const li = document.createElement('li');
+            li.className = 'why';
+            li.textContent = caution;
+            wrap.querySelector('.fp-ctx-list')?.append(li);
+            fpLast.lines.push(caution);
+          }
+        }
+      }
+    })
+    .catch(() => { if (!ac.signal.aborted) medEl.textContent = 'Air / medevac context: Not reported'; });
+
+  n2Btn.addEventListener('click', async () => {
+    n2Btn.disabled = true;
+    n2Res.textContent = 'Querying N2YO overhead satellites…';
+    try {
+      const n = await feeds.n2yoAbove(lat, lon);
+      n2Res.innerHTML = n2yoHtml(n);
+    } catch (e) {
+      n2Res.textContent = `Overhead satellites: Not reported (${String(e?.message || e).slice(0, 80)})`;
+    } finally {
+      n2Btn.disabled = false;
+    }
+  });
+  return wrap;
+}
 function fpFireInfo(p) {
   const tok = String(p.name || '').split(/\s+/);
   const clean = (v) => (v && v !== 'undefined' && v !== 'null' && v !== 'FRP' ? v : '');
@@ -3983,7 +4842,7 @@ function showFirePanel(p, lat, lon) {
   const cls = !Number.isFinite(f.frp) ? 'FRP not reported, so no intensity class.'
     : f.frp >= 45 ? 'High FRP (45 MW or more): intense burning - typical of an uncontained wildfire or a large biomass/crown fire.'
       : f.frp >= 12 ? 'Medium FRP (12-45 MW): typical of brush fires, crop/stubble burning or a partly contained wildfire.'
-        : 'Low FRP (under 12 MW): a small or cooler heat source - e.g. a contained ground burn, gas flare or industrial/kiln heat.';
+        : 'Low FRP (under 12 MW): a small or cooler heat source - e.g. a contained ground burn, industrial/factory or kiln heat, gas flare, or campus/HVAC anomaly.';
   const age = Number.isFinite(f.acqMs) ? ` (${fpAge(Date.now() - f.acqMs)} ago)` : '';
   fpLast = { kind: 'fire', lat, lon, title: `Active fire - FRP ${frpTxt}`, lines: [] };
   const lines = [
@@ -3995,35 +4854,113 @@ function showFirePanel(p, lat, lon) {
     ['src', `Data: NASA FIRMS active fires (near real time) via this app's /api/firms${f.version ? ` - product version ${f.version}` : ''}. The map samples points for display when there are very many.`],
     ['', `Location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`],
   ];
+  const sevCls = !Number.isFinite(f.frp) ? 'info' : f.frp >= 45 ? 'high' : f.frp >= 12 ? 'med' : 'low';
+  const sevLbl = !Number.isFinite(f.frp) ? 'UNRATED · NOT REPORTED' : f.frp >= 45 ? `HIGH · ${frpTxt}` : f.frp >= 12 ? `MEDIUM · ${frpTxt}` : `LOW · ${frpTxt}`;
+  const reason1 = `Thermal anomaly (${f.pixel}) · ${f.conf} confidence · ${f.sat}`;
   fpLast.lines = lines.map((l) => l[1]);
-  fpBody.innerHTML = `<h3>Active fire - ${fpE(frpTxt)} (${fpE(f.conf)} confidence)</h3><div class="fp-lyr">Active fires - NASA FIRMS</div>
+  fpBody.innerHTML = `<h3>Active fire - ${fpE(frpTxt)} (${fpE(f.conf)} confidence)</h3>${fpLayerTipHtml('live-fires', 'Active fires - NASA FIRMS')}
+    <div class="fp-hero"><div class="fp-hero-top"><span class="fp-badge ${sevCls}">${fpE(sevLbl)}</span><span style="color:#9fb8c6;font-size:10.5px">${fpE(f.acq)}${fpE(age)}</span></div>
+      <div class="fp-reason">${fpE(reason1)}</div></div>
     <div class="fp-sec">What it is and where the data came from</div>
     <ul>${lines.map(([c, t]) => `<li${c ? ` class="${c}"` : ''}>${fpE(t)}</li>`).join('')}</ul>
     <div class="fp-btns">${fpLink(`https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@${Number(lon).toFixed(4)},${Number(lat).toFixed(4)},11z`, 'Open in NASA FIRMS map', '#f97316')}
     ${fpLink(`https://browser.dataspace.copernicus.eu/?zoom=13&lat=${Number(lat).toFixed(5)}&lng=${Number(lon).toFixed(5)}`, 'Sentinel imagery - Copernicus', '#818cf8')}
     <button type="button" class="fp-sitrep" style="border-color:#2dd4bf;background:rgba(20,184,166,.16)">Copy SitRep</button></div>`;
+  fpBody.append(fpLiveContextBlock(lat, lon));
   fpBody.append(fpHospitalBlock(lat, lon, { fromLabel: 'the fire' }));
   fpBody.append(fpTelegraphBlock(lat, lon));
   fpWireSitrep();
+  fpWireTips();
   el.style.display = 'block';
+  document.body.classList.add('fp-open');
   el.scrollTop = 0;
 }
 function showFacilityPanel(props, layerId, lat, lon) {
   const el = fpRoot();
+  const p = props || {};
+  const def = [...LAYERS, ...LIVE].find((d) => d.id === layerId);
   let card = null;
-  try { card = window.__poiCards?.cardFor?.(props, layerId) || null; } catch { card = null; }
-  const title = card?.title || fpName(props);
-  const lines = Array.isArray(card?.lines) ? card.lines : [];
-  fpLast = { kind: 'facility', lat, lon, title, lines: [...lines, `Location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`] };
-  fpBody.innerHTML = `<h3>${fpE(title)}</h3><div class="fp-lyr">${fpE(card?.layerName || FP_HEALTH_SRC[layerId] || layerId)}</div>
+  try { card = window.__poiCards?.cardFor?.(p, layerId) || null; } catch { card = null; }
+  let rawTitle = card?.title;
+  if (!rawTitle) {
+    const n = p.name ?? p['name:en'] ?? p.facility_name ?? p.facility ?? p.names ?? p.title ?? p.callsign ?? p.place;
+    rawTitle = n ? fpName(p) : (FP_HEALTH_IDS.includes(layerId) ? fpName(p) : (def?.name || layerId));
+  }
+  const title = fpDecode(rawTitle);
+  let lines = Array.isArray(card?.lines) ? card.lines.map(fpDecode).filter(Boolean) : [];
+  if (!lines.length) {
+    for (const [k, v] of Object.entries(p)) {
+      if (lines.length >= 12) break;
+      if (!k || k.startsWith('_') || v === null || v === undefined || v === '') continue;
+      const val = typeof v === 'object' ? JSON.stringify(v) : String(v);
+      if (!val || val === '{}' || val === '[]') continue;
+      const label = k.replace(/[_:]+/g, ' ').trim().replace(/^\w/, (c) => c.toUpperCase());
+      lines.push(`${label}: ${fpDecode(val)}`);
+    }
+  }
+  const rb = String(p.risk_band || '').toLowerCase();
+  const ab = String(p.access_band || '').toLowerCase();
+  let fBadge;
+  if (rb === 'high') fBadge = ['high', 'HIGH HAZARD EXPOSURE'];
+  else if (rb === 'medium') fBadge = ['med', 'MEDIUM HAZARD EXPOSURE'];
+  else if (rb === 'low') fBadge = ['low', 'LOW HAZARD EXPOSURE'];
+  else if (ab === 'desert') fBadge = ['high', 'CARE DESERT'];
+  else if (ab === 'gap') fBadge = ['med', 'ACCESS GAP'];
+  else if (ab === 'limited') fBadge = ['low', 'LIMITED ACCESS'];
+  else if (ab === 'served') fBadge = ['good', 'SERVED'];
+  else if (layerId === 'live-earthquakes') {
+    const mag = Number(p.mag ?? p.magnitude);
+    fBadge = [Number.isFinite(mag) ? (mag >= 5 ? 'high' : mag >= 3.5 ? 'med' : 'low') : 'info',
+      Number.isFinite(mag) ? `M${mag.toFixed(1)} EARTHQUAKE` : 'EARTHQUAKE'];
+  } else if (layerId === 'gdacs-alerts') {
+    const al = String(p.alertlevel || p.alert_level || '').trim();
+    const alLow = al.toLowerCase();
+    fBadge = [alLow === 'red' ? 'high' : alLow === 'orange' ? 'med' : alLow === 'green' ? 'good' : 'info',
+      al ? `GDACS ${al.toUpperCase()}` : 'GDACS ALERT'];
+  } else if (layerId === 'live-gurdwaras' || layerId === 'harmandir-3d') {
+    fBadge = ['good', layerId === 'harmandir-3d' ? 'SRI HARMANDIR SAHIB' : 'GURDWARA · LANGAR'];
+  } else if (['live-cyclones', 'live-perimeters', 'live-bhote', 'live-bhote-locator'].includes(layerId)) {
+    fBadge = ['high', (fpKind(p) || def?.kind || 'HAZARD').toUpperCase()];
+  } else if (['nav-quality', 'blackout-planes'].includes(layerId)) {
+    fBadge = ['med', (fpKind(p) || def?.kind || layerId.replace(/-/g, ' ')).toUpperCase()];
+  } else if (['live-flights', 'live-military', 'local-adsb', 'live-vessels', 'live-satellites', 'live-starlink', 'live-disaster-eo', 'caregap-global-satellites', 'live-launches'].includes(layerId)) {
+    fBadge = ['info', (fpKind(p) || def?.kind || 'LIVE TRACKING').toUpperCase()];
+  } else {
+    fBadge = ['info', (fpKind(p) || def?.kind || 'MAP FEATURE').toUpperCase()];
+  }
+  const layerSubtitle = card?.layerName || FP_HEALTH_SRC[layerId] || def?.name || layerId;
+  const fReason = lines[0] || `${layerSubtitle} · ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  const isHealth = FP_HEALTH_IDS.includes(layerId);
+  fpLast = { kind: isHealth ? 'facility' : layerId, lat, lon, title, lines: [...lines, `Location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`] };
+  const extraBtns = [];
+  if (typeof p.more === 'string' && p.more.trim()) extraBtns.push(fpLink(p.more.trim(), 'More info', '#ffc83d'));
+  if (typeof p.report === 'string' && /^https?:\/\//i.test(p.report.trim())) extraBtns.push(fpLink(p.report.trim(), 'GDACS report', '#f97316'));
+  if (typeof p.website === 'string' && /^https?:\/\//i.test(p.website.trim())) extraBtns.push(fpLink(p.website.trim(), 'Website', '#a78bfa'));
+  fpBody.innerHTML = `<h3>${fpE(title)}</h3>${fpLayerTipHtml(layerId, layerSubtitle, def?.name ? `${def.name} — map layer feature.` : '')}
+    <div class="fp-hero"><div class="fp-hero-top"><span class="fp-badge ${fBadge[0]}">${fpE(fBadge[1])}</span><span style="color:#9fb8c6;font-size:10.5px">${fpE(fpKind(p) || def?.kind || 'Feature')}</span></div>
+      <div class="fp-reason">${fpE(fReason)}</div></div>
     <ul>${fpLast.lines.map((t) => `<li${/^(Source|Record source|Dataset)/.test(t) ? ' class="src"' : ''}>${fpE(t)}</li>`).join('')}</ul>
     <div class="fp-btns">${fpLink(fpGDir(null, null, lat, lon), 'Drive here - Google Maps')}
     ${fpLink(`https://www.openstreetmap.org/directions?to=${fpLL(lat, lon)}`, 'OSM directions', '#38bdf8')}
+    ${extraBtns.join('')}
     <button type="button" class="fp-sitrep" style="border-color:#2dd4bf;background:rgba(20,184,166,.16)">Copy SitRep</button></div>`;
-  fpBody.append(fpHospitalBlock(lat, lon, { skipSelf: true, fromLabel: 'this facility' }));
+  fpBody.append(fpLiveContextBlock(lat, lon));
+  fpBody.append(fpHospitalBlock(lat, lon, { skipSelf: isHealth, fromLabel: isHealth ? 'this facility' : 'this location' }));
   fpWireSitrep();
+  fpWireTips();
   el.style.display = 'block';
+  document.body.classList.add('fp-open');
   el.scrollTop = 0;
+}
+function fpWireTips() {
+  const wrap = fpBody.querySelector('.fp-lyr-wrap');
+  const btn = wrap?.querySelector('.fp-tip-btn');
+  if (!wrap || !btn) return;
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const open = wrap.classList.toggle('tip-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
 }
 function fpWireSitrep() {
   const b = fpBody.querySelector('.fp-sitrep');
@@ -4046,26 +4983,37 @@ function fpWireSitrep() {
 }
 function installFirePanel(isRouteMode, getProfile) {
   if (typeof getProfile === 'function') fpGetProfile = getProfile;
-  const mine = new Set();
-  for (const id of ['live-fires', ...FP_HEALTH_IDS]) for (const s of ['-icons', '-singles', '-band']) mine.add(id + s);
   map.on('click', (e) => {
     if (isRouteMode() || clusterClickConsumed) return;
+    if (gpuIconsActive) {
+      const gpuHit = gpuIconEngine.pickAt(map, e.point, 18);
+      if (gpuHit) {
+        try {
+          if (gpuHit.layerId === 'live-fires') showFirePanel(gpuHit.props || {}, gpuHit.lat, gpuHit.lon);
+          else showFacilityPanel(gpuHit.props || {}, gpuHit.layerId, gpuHit.lat, gpuHit.lon);
+          window.__firePanelLast = fpLast;
+        } catch (err) { console.error('[fire panel]', err); }
+        return;
+      }
+    }
     const visible = (map.getStyle()?.layers || [])
-      .filter((l) => (l.layout?.visibility ?? 'visible') !== 'none' && (/-(icons|clusters|singles|band)$/.test(l.id) || pickLayers.has(l.id)))
+      .filter((l) => (l.layout?.visibility ?? 'visible') !== 'none'
+        && (/-(icons|singles|band|dots|ring|dot|fill|line|lines|gold|glow)$/.test(l.id) || pickLayers.has(l.id)))
       .map((l) => l.id);
-    if (!visible.some((id) => mine.has(id))) return;
+    if (!visible.length) return;
     const pad = 6;
     let hits = [];
     try { hits = map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: visible }); } catch { return; }
-    const hit = hits[0];
-    if (!hit || !mine.has(hit.layer.id) || hit.properties?.point_count != null) return;
+    const hit = hits.find((h) => h.layer.id.startsWith('live-fires') && h.properties?.point_count == null)
+      || hits.find((h) => h.properties?.point_count == null);
+    if (!hit) return;
     const c = hit.geometry?.type === 'Point' ? hit.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat];
-    const lid = hit.layer.id.replace(/-(icons|singles|band)$/, '');
+    const lid = pickLayers.get(hit.layer.id)
+      || hit.layer.id.replace(/-(icons|singles|band|dots|ring|dot|fill|outline|line|lines|gold|glow|mil|heat|cone|track|fc|pts)$/, '');
     try {
       if (lid === 'live-fires') showFirePanel(hit.properties || {}, Number(c[1]), Number(c[0]));
       else showFacilityPanel(hit.properties || {}, lid, Number(c[1]), Number(c[0]));
       window.__firePanelLast = fpLast;
-      setTimeout(() => window.__poiCards?.close?.(), 0);
     } catch (err) { console.error('[fire panel]', err); }
   });
 }

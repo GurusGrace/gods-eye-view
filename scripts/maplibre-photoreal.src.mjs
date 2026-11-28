@@ -56,7 +56,14 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
   const contextLostNow = () => {
     try { return !!(renderer.getContext() && renderer.getContext().isContextLost()); } catch { return false; }
   };
-  renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost++; contextIsLost = true; console.warn('[photoreal] WebGL context lost'); });
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    contextLost++;
+    contextIsLost = true;
+    pictureConfirmed = false;
+    pixStats = null;
+    console.warn('[photoreal] WebGL context lost');
+  });
   renderer.domElement.addEventListener('webglcontextrestored', () => { contextIsLost = false; console.warn('[photoreal] WebGL context restored'); });
 
   const scene = new THREE.Scene();
@@ -70,43 +77,23 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
 
   const tiles = new TilesRenderer('https://tile.googleapis.com/v1/3dtiles/root.json');
   tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key }));
-  /* GoogleCloudAuthPlugin asks for errorTarget 20, which pulls a very dense
-   * tile set. A single high value (42) cut the tile count but it also told
-   * the loader that coarse tiles were "good enough" at ANY distance - so up
-   * close the city came in as flat draped imagery with street lines and no
-   * buildings at all ("just lines"). Keep it tight near the ground, where
-   * the buildings are the point, and coarse only for the far view. */
+  /* Smooth hysteresis-damped errorTarget prevents mid-zoom LOD thrashing. */
   const errorTargetFor = (distanceM) => {
-    if (!Number.isFinite(distanceM)) return 42;
-    if (distanceM < 1200) return 10;
-    if (distanceM < 4000) return 12;
-    if (distanceM < 12000) return 16;
-    if (distanceM < 30000) return 24;
-    return 42;
+    if (!Number.isFinite(distanceM)) return 24;
+    if (distanceM < 1500) return 12;
+    if (distanceM < 6000) return 15;
+    if (distanceM < 20000) return 18;
+    return 24;
   };
-  tiles.errorTarget = 8;
-  /* The library's default tile cache is 0.4 GB / 8000 tiles. On a shared-memory
-   * GPU that is what takes the browser down when you fly away and come back.
-   * A small, recent cache keeps the photoreal sharp near the camera and frees
-   * everything else. */
-  /* 400 tiles / 80 MB was too small: one drag to new ground evicted the
-   * parent tiles, so the area went empty until children re-downloaded (the
-   * "buildings disappear when I move" effect). Keep enough for the view, its
-   * ancestors and the last few views, still far below the library's 0.4 GB. */
-  /* 256 MB was too much for a shared-memory GPU (AMD Vega 8 class): the
-   * driver itself starts paging. Default 128 MB, configurable (?cache3d=MB).
-   * minBytes stays BELOW max so the cache trims gently instead of thrashing. */
-  const cacheBytes = Math.max(64, Math.min(512, Number(cacheMB) || 128)) * 1024 * 1024;
-  /* Close to the ground the useful tiles are big: with a 128 MB ceiling the
-   * deep ones were evicted the moment they arrived, so the view fell back to
-   * upscaled parents - a blurry mush with no buildings. Give the cache room
-   * when the camera is low, and release it again for the far view. */
-  const closeCacheBytes = Math.min(512, Math.max(256, (cacheBytes / 1048576) * 2)) * 1024 * 1024;
+  tiles.errorTarget = 24;
+  tiles.errorThreshold = 60;
+  /* Rock-steady cache at init: avoids mass eviction cliffs on zoom. */
+  const maxBytesSize = Math.max(80, Math.min(192, Number(cacheMB) || 112)) * 1024 * 1024;
   if (tiles.lruCache) {
-    tiles.lruCache.minSize = 500;
-    tiles.lruCache.maxSize = 1200;
-    tiles.lruCache.minBytesSize = Math.round(cacheBytes * 0.7);
-    tiles.lruCache.maxBytesSize = cacheBytes;
+    tiles.lruCache.minSize = 320;
+    tiles.lruCache.maxSize = 800;
+    tiles.lruCache.maxBytesSize = maxBytesSize;
+    tiles.lruCache.minBytesSize = Math.round(maxBytesSize * 0.75);
     tiles.lruCache.unloadPercent = 0.02; // evict a little at a time, never a whole level at once
   }
   /* Ancestors stay drawn until their children are ready, and siblings load
@@ -129,6 +116,7 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
   tiles.group.rotation.x = rotQ === null ? 0 : (Number(rotQ) * Math.PI) / 180;
   scene.add(tiles.group);
   tiles.setCamera(camera);
+  tiles.setResolutionFromRenderer(camera, renderer);
 
   const resize = () => {
     camera.aspect = container.clientWidth / container.clientHeight;
@@ -158,17 +146,9 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
      * space. Follow the map all the way in; the frame is recentred below, so
      * the small numbers do not cost float precision. */
     const d = Math.min(Math.max(distance, 8), 140000);
-    /* Refine to building level when the camera is close: this is the one
-     * setting that decides whether the city has buildings or just lines. */
+    /* Smooth hysteresis-damped errorTarget: only update when target differs by >= 4. */
     const et = errorTargetFor(distance);
-    if (et !== tiles.errorTarget) tiles.errorTarget = et;
-    if (tiles.lruCache) {
-      const wantBytes = distance < 3500 ? closeCacheBytes : cacheBytes;
-      if (tiles.lruCache.maxBytesSize !== wantBytes) {
-        tiles.lruCache.maxBytesSize = wantBytes;
-        tiles.lruCache.minBytesSize = Math.round(wantBytes * 0.7);
-      }
-    }
+    if (Math.abs(et - tiles.errorTarget) >= 4) tiles.errorTarget = et;
     const ground = ecef(lat, lon, 0);
     const { up, east, north } = enu(lat, lon);
     const b = (bearing * Math.PI) / 180;
@@ -200,13 +180,27 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
    * flips a flag: the loop stays parked and does no tile work while the 3D
    * layer is off, and it never doubles up on repeated enable/disable. */
   let running = false;
-  let lastFrame = 0;
+  let lastRenderTs = 0;
   let frames = 0;
-  let lastPixels = null;
-  /* Grid of framebuffer samples: how much of the 3D canvas holds real image
-   * (alpha up, colours varied) versus empty sky/void or the tileset's flat
-   * navy backdrop. */
   let pixStats = null;
+  let pictureConfirmed = false;
+  const resetPictureCheck = () => {
+    pictureConfirmed = false;
+    pixStats = null;
+  };
+  const hasPicture = () => {
+    if (pictureConfirmed) return true;
+    /* No sample yet is not proven. The satellite stays until the 3D
+     * canvas has actually painted a city, not a flat placeholder. */
+    if (!pixStats || pixStats.error) return false;
+    if (pixStats.opaqueFraction < 0.9) return false;
+    /* A real city has contrast. A flat grey or navy sheet does not. */
+    if (pixStats.lumaStd < 12) return false;
+    if (pixStats.blueFraction > 0.7 && pixStats.lumaStd < 18) return false;
+    return true;
+  };
+  /* Lightweight 3x3 framebuffer sample: only runs until initial picture is
+   * confirmed so we never stall the AMD Vega 8 GPU pipeline every 20 frames. */
   const sampleFrame = () => {
     try {
       const gl = renderer.getContext();
@@ -215,7 +209,7 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
       const px = new Uint8Array(4);
       let opaque = 0, blueish = 0, n = 0;
       const lumas = [];
-      const grid = [0.1, 0.3, 0.5, 0.7, 0.9];
+      const grid = [0.2, 0.5, 0.8];
       for (const fx of grid) {
         for (const fy of grid) {
           gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -234,45 +228,49 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
       };
     } catch (e) { pixStats = { error: String(e && e.message || e).slice(0, 90) }; }
   };
-  const MIN_FRAME_MS = 33; // ~30 fps keeps the 3D glued to the map while dragging
-  const animate = (now) => {
-    requestAnimationFrame(animate);
-    if (!running) return;
-    /* While the dawn owns the screen the map is hidden; rendering the tiles
-     * then is pure waste and competes with the intro animation. */
-    if (container.style.visibility === 'hidden') return;
-    /* Only pull tiles while the camera is near the ground. A distant camera
-     * makes every tile in the tileset visible, which is how the renderer
-     * used to stall on a long flight. */
-    /* 26 km is about zoom 9.5: below that the tiles cover the region, above
-     * it they cover continents and the queue explodes. */
-    /* The map switches the 3D world off below z10.6 (3D mode); this guard
-     * only matters during a long flight. Must stay above that switch, or the
-     * overlay would be "on" but frozen - the old 26 km guard was below the
-     * z11.2 opening view and froze it. */
-    if (last.distance > 140000) return;
-    if (now - lastFrame < MIN_FRAME_MS) return;
-    lastFrame = now;
-    /* The context can die or come back without the events we listen for:
-     * three.js can also quietly build a fresh one. Ask the context itself. */
-    if (contextLostNow()) { contextIsLost = true; return; }
+  const ensureContext = () => {
+    if (contextLostNow()) { contextIsLost = true; return false; }
     if (contextIsLost) {
       contextIsLost = false;
       console.warn('[photoreal] WebGL context back');
-      /* The GPU resources went with the old context: put the tiles back on
-       * screen instead of sitting on a dead scene for good. */
       try { tiles.group.visible = true; } catch { /* not ready */ }
       if (!tiles.group.parent) scene.add(tiles.group);
     }
+    return true;
+  };
+  const maybeSamplePicture = () => {
+    if (!pictureConfirmed && frames % 15 === 0) {
+      sampleFrame();
+      if (hasPicture()) pictureConfirmed = true;
+    }
+  };
+  const canRender = () => running && container.style.visibility !== 'hidden' && last.distance <= 140000;
+  /* Lock-step synchronous render called directly by MapLibre's syncPhotorealCamera(). */
+  const renderNow = () => {
+    if (!canRender()) return;
+    const now = performance.now();
+    if (now - lastRenderTs < 16) return;
+    if (!ensureContext()) return;
+    lastRenderTs = now;
     tiles.update();
     renderer.render(scene, camera);
     frames++;
-    /* What did the 3D canvas ACTUALLY paint? Tile counts lie: Google's tiles
-     * can be present, "loaded" and drawn and still leave the screen an empty
-     * navy void - and then hiding the flat map leaves nothing but street
-     * lines. Sample the framebuffer, so "the 3D has arrived" means real
-     * pixels, not bookkeeping. */
-    if (frames % 20 === 0) sampleFrame();
+    maybeSamplePicture();
+  };
+  /* Lightweight background loop: only ticks at ~50ms while tiles are still
+   * streaming/refining or waiting for initial picture confirmation. */
+  const animate = (now) => {
+    requestAnimationFrame(animate);
+    if (!canRender()) return;
+    const streaming = tiles.stats.downloading > 0 || tiles.stats.parsing > 0 || tiles.stats.queued > 0;
+    if (!streaming && pictureConfirmed) return;
+    if (now - lastRenderTs < 50) return;
+    if (!ensureContext()) return;
+    lastRenderTs = now;
+    tiles.update();
+    renderer.render(scene, camera);
+    frames++;
+    maybeSamplePicture();
   };
   requestAnimationFrame(animate);
 
@@ -305,45 +303,28 @@ export function initPhotoreal(container, key, { fov = 36.87, cacheMB = 128 } = {
 
   return {
     setView,
+    renderNow,
     resize,
-    /* True once real 3D geometry has been added to the scene. The map keeps
-     * its raster imagery visible until then, so the overlay never opens on a
-     * black or half-covered screen while tiles are still in flight. */
-    /* Ready = tiles for THIS view are in, not merely some tile from an
-     * earlier place: something visible and the load queue mostly drained. */
-    /* Readiness is "the 3D has a picture to show", NOT "every tile is in".
-     * loadProgress is 1 - loading/cached, so up close - where fine tiles keep
-     * streaming while you look - it plateaus far below 85 % and a strict
-     * threshold keeps the flat map on top for ever ("the 3D map just won't
-     * load"). Once several tiles are drawn the 3D world is real content. */
-    /* Does the 3D canvas hold a real picture? Tile bookkeeping says the tiles
-     * are in while the screen is still an empty navy void - Google's tileset
-     * does exactly that where it has no geometry for this level yet. */
-    hasPicture() {
-      /* No sample yet is not proven. The satellite stays until the 3D
-       * canvas has actually painted a city, not a flat placeholder. */
-      if (!pixStats || pixStats.error) return false;
-      if (pixStats.opaqueFraction < 0.9) return false;
-      /* A real city has contrast. A flat grey or navy sheet does not. */
-      if (pixStats.lumaStd < 12) return false;
-      if (pixStats.blueFraction > 0.7 && pixStats.lumaStd < 18) return false;
-      return true;
-    },
+    hasPicture,
+    resetPictureCheck,
     isReady() {
       const v = tiles.visibleTiles.size;
       if (!v) return false;
       if (tiles.loadProgress < 0.2 && v < 6) return false;
-      return this.hasPicture();
+      return hasPicture();
     },
     state() {
       const st = tiles.stats; const c = tiles.lruCache || {};
       return { visible: tiles.visibleTiles.size, active: tiles.activeTiles.size, loaded: c.itemSet ? c.itemSet.size : null,
         cacheMB: Math.round((c.cachedBytes || 0) / 1048576), cacheMaxMB: Math.round((c.maxBytesSize || 0) / 1048576),
         progress: Math.round(tiles.loadProgress * 100) / 100, downloading: st.downloading, parsing: st.parsing, queued: st.queued,
-        errorTarget: tiles.errorTarget, pixels: pixStats,
+        errorTarget: tiles.errorTarget, pixels: pixStats, pictureConfirmed,
         running, frames, contextLost, contextIsLost: contextIsLost || contextLostNow(), gpuObjects: renderer.info ? renderer.info.memory.geometries + 'g/' + renderer.info.memory.textures + 't' : null };
     },
-    setEnabled(on) { running = on; },
+    setEnabled(on) {
+      running = on;
+      if (!on) resetPictureCheck();
+    },
     destroy() { running = false; ro.disconnect(); tiles.dispose?.(); renderer.dispose(); /* take the canvas with it, or the dead ones pile up */ renderer.domElement.remove(); },
   };
 }

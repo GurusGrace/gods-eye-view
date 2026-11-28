@@ -12,24 +12,26 @@
   #map { position: absolute; inset: 0; z-index: 1; }
   #map canvas { background: transparent !important; }
   #dawn-gl { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-  #hud { position: absolute; z-index: 9; left: 10px; top: 10px; color: #cfe; font: 12px ui-monospace, monospace; background: #000a; padding: 6px 9px; border-radius: 6px; max-width: 46vw; }
-  #hud.bad { background: #5b1111; color: #ffe8e8; }
-  #panel { position: absolute; z-index: 10; right: 10px; top: 10px; bottom: 10px; width: 292px; overflow-y: auto; background: #070d14f2; border: 1px solid #1d2b3a; border-radius: 10px; padding: 10px; box-sizing: border-box; color: #d7e3ef; }
-  #panel h1 { font-size: 13px; margin: 2px 0 8px; color: #ffd98a; font-weight: 700; letter-spacing: .3px; }
-  #panel .sub { color: #7f93a6; font-size: 11px; margin-bottom: 8px; line-height: 1.35; }
-  .row { display: flex; align-items: center; gap: 7px; padding: 3px 2px; border-radius: 6px; cursor: pointer; user-select: none; }
-  .row:hover { background: #13202d; }
+  #hud { position: absolute; z-index: 9; left: 10px; top: 10px; color: #dbeafe; font: 11.5px ui-monospace, monospace; background: linear-gradient(170deg, rgba(10,16,26,.90), rgba(6,10,17,.92)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,214,140,.22); box-shadow: 0 8px 24px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05); padding: 6px 10px; border-radius: 8px; max-width: 46vw; }
+  #hud.bad { background: linear-gradient(170deg, rgba(91,17,17,.94), rgba(56,10,10,.96)); border-color: rgba(248,113,113,.45); color: #ffe8e8; }
+  #panel { position: absolute; z-index: 10; right: 10px; top: 10px; bottom: 10px; width: 292px; overflow-y: auto; background: linear-gradient(170deg, rgba(10,16,26,.94), rgba(6,10,17,.96)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,214,140,.22); border-radius: 12px; box-shadow: 0 18px 48px rgba(0,0,0,.62), 0 2px 12px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05); padding: 12px; box-sizing: border-box; color: #dbe6f2; scrollbar-width: thin; scrollbar-color: rgba(255,214,140,.22) transparent; }
+  #panel h1 { font-size: 13px; margin: 2px 0 8px; color: #ffd98a; font-weight: 700; letter-spacing: .35px; }
+  #panel .sub { color: #8499ae; font-size: 11px; margin-bottom: 8px; line-height: 1.38; }
+  .row { display: flex; align-items: center; gap: 7px; padding: 3.5px 4px; border-radius: 6px; cursor: pointer; user-select: none; transition: background .14s ease; }
+  .row:hover { background: rgba(255,255,255,.06); }
   .row input { accent-color: #ffd166; }
   .sw { width: 11px; height: 11px; border-radius: 3px; flex: 0 0 auto; border: 1px solid #0006; }
   .nm { flex: 1; font-size: 11.5px; line-height: 1.25; }
   .ct { color: #8fa7bd; font-size: 10.5px; font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
-  .sep { border-top: 1px solid #1d2b3a; margin: 7px 0; }
+  .sep { border-top: 1px solid rgba(255,255,255,.08); margin: 8px 0; }
   .modeRow { display: flex; gap: 5px; margin: 4px 0 2px; }
-  .modeBtn { flex: 1; padding: 5px 2px; background: #12222f; color: #a9c3d8; border: 1px solid #24405a; border-radius: 6px; cursor: pointer; font-size: 10.5px; }
-  .modeBtn.active { background: #2b587c; color: #eaf6ff; border-color: #5fa3d6; }
-  #allbtn { width: 100%; margin-top: 6px; padding: 6px; background: #16324a; color: #cfe9ff; border: 1px solid #2b587c; border-radius: 6px; cursor: pointer; font-size: 11.5px; }
-  .foot { color: #64798d; font-size: 10px; margin-top: 8px; line-height: 1.4; }
-  .grp { margin: 9px 2px 3px; color: #ffd98a; font-size: 10.5px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; border-top: 1px solid #1d2b3a; padding-top: 7px; }
+  .modeBtn { flex: 1; padding: 5.5px 4px; background: rgba(255,255,255,.04); color: #b4cadc; border: 1px solid rgba(255,255,255,.12); border-radius: 7px; cursor: pointer; font-size: 10.5px; font-weight: 600; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+  .modeBtn:hover { background: rgba(255,255,255,.09); border-color: rgba(255,214,140,.35); color: #eef6ff; }
+  .modeBtn.active { background: linear-gradient(180deg, rgba(43,88,124,.88), rgba(28,60,88,.92)); color: #fff6dc; border-color: rgba(255,214,140,.55); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  #allbtn { width: 100%; margin-top: 6px; padding: 6.5px 8px; background: rgba(22,50,74,.72); color: #d8eeff; border: 1px solid rgba(95,163,214,.38); border-radius: 7px; cursor: pointer; font-size: 11.5px; font-weight: 600; transition: background .15s ease, border-color .15s ease; }
+  #allbtn:hover { background: rgba(34,74,108,.85); border-color: rgba(255,214,140,.45); }
+  .foot { color: #6f8498; font-size: 10px; margin-top: 8px; line-height: 1.4; }
+  .grp { margin: 9px 2px 3px; color: #ffd98a; font-size: 10.5px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; border-top: 1px solid rgba(255,255,255,.08); padding-top: 7px; }
   .tslider { display: flex; align-items: center; gap: 6px; padding: 0 2px 4px 22px; color: #9fb4c8; font-size: 10px; }
   .tslider input { flex: 1; accent-color: #ffd166; }
   .gcmp { display: flex; flex-direction: column; gap: 3px; padding: 0 2px 6px 22px; color: #9fb4c8; font-size: 10px; }
@@ -38,8 +40,9 @@
   .gcmp-row span { min-width: 68px; text-align: right; font-variant-numeric: tabular-nums; }
   .gcmp-row input { flex: 1; accent-color: #ffd166; }
   .gcmp-modes { display: flex; gap: 4px; }
-  .gcmp-modes button { flex: 1; background: #0f1c28; color: #9fb4c8; border: 1px solid #2b3c4c; border-radius: 3px; padding: 2px 0; cursor: pointer; font: 700 10px system-ui; }
-  .gcmp-modes button.on { background: #2b587c; color: #ffd166; border-color: #ffd166; }
+  .gcmp-modes button { flex: 1; background: rgba(255,255,255,.04); color: #9fb4c8; border: 1px solid rgba(255,255,255,.12); border-radius: 4px; padding: 2.5px 0; cursor: pointer; font: 700 10px system-ui; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+  .gcmp-modes button:hover { background: rgba(255,255,255,.09); border-color: rgba(255,214,140,.35); }
+  .gcmp-modes button.on { background: rgba(43,88,124,.85); color: #ffd98a; border-color: rgba(255,214,140,.55); }
   .imp-drop { margin: 4px 2px 6px; padding: 8px; border: 1px dashed #2b3c4c; border-radius: 8px; color: #9fb4c8; font-size: 11px; line-height: 1.4; background: #0b1520; }
   .imp-drop.imp-over, #map.imp-over { outline: 2px dashed #ffd166; outline-offset: -2px; }
   .imp-drop input[type=file] { display: none; }
@@ -59,7 +62,8 @@
   #gibs-swipe .bar { position: absolute; top: 0; bottom: 0; width: 18px; margin-left: -9px; cursor: ew-resize; pointer-events: auto; }
   #gibs-swipe .bar::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: #ffd166; box-shadow: 0 0 6px #000; }
   #gibs-swipe .bar::after { content: 'A  |  B'; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: #000c; color: #ffd166; font: 700 10px system-ui; padding: 3px 6px; border-radius: 3px; white-space: nowrap; pointer-events: none; }
-  #nonebtn { width: 100%; margin-top: 5px; padding: 5px; background: #1a1f28; color: #c9d4de; border: 1px solid #2b3a4c; border-radius: 6px; cursor: pointer; font-size: 11px; }
+  #nonebtn { width: 100%; margin-top: 5px; padding: 5.5px 8px; background: rgba(255,255,255,.04); color: #c9d4de; border: 1px solid rgba(255,255,255,.12); border-radius: 7px; cursor: pointer; font-size: 11px; font-weight: 600; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+  #nonebtn:hover { background: rgba(255,255,255,.09); border-color: rgba(255,214,140,.35); color: #fff; }
   details.cg { margin: 6px 0 4px; padding: 6px 8px; border: 1px solid #3a2f17; border-radius: 8px; background: #120e06cc; }
   details.cg summary { cursor: pointer; color: #ffe2a8; font-size: 11.5px; font-weight: 700; }
   .cg-legend { margin-top: 5px; font-size: 10.5px; color: #d7c9ab; line-height: 1.5; }
@@ -163,9 +167,16 @@
   .cg-off { color: #8fa7bd; }
   details.cg > .cg-h { margin-top: 6px; color: #ffd98a; font-weight: 600; font-size: 10.5px; }
   /* always-visible credit */
-  #gev-credit { position: absolute; z-index: 8; left: 10px; bottom: 8px; color: #ffd693; font: 10.5px system-ui; letter-spacing: .4px; background: #000a; padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+  #gev-credit { position: absolute; z-index: 8; left: 10px; bottom: 8px; color: #ffd693; font: 10.5px system-ui; letter-spacing: .4px; background: #000a; padding: 3px 8px; border-radius: 6px; pointer-events: none; transition: left .18s ease; }
+  @media (min-width: 641px) {
+    body.fp-open #gev-credit { left: 390px; }
+    body.fp-open #t4d { left: 390px !important; transform: none !important; max-width: min(640px, calc(100vw - 710px)) !important; }
+  }
+  /* keep bottom-right MapLibre zoom/compass controls clear of the 292px right panel on desktop */
+  .maplibregl-ctrl-bottom-right { right: 312px; }
   /* narrow screens: the layer panel becomes a bottom sheet; tap its title to fold it */
   @media (max-width: 640px) {
+    .maplibregl-ctrl-bottom-right { right: 0; bottom: calc(46vh + 8px); }
     #panel { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 46vh; }
     #panel.folded { max-height: 34px; overflow: hidden; }
     #panel h1 { cursor: pointer; }
