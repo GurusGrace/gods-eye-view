@@ -3619,6 +3619,29 @@ const hhmm = (d = new Date()) => d.toLocaleTimeString([], { hour: '2-digit', min
 const SUMMARY_REFRESH_MIN = 10;
 const LIVE_BLOCK_SEC = 15;
 const HAZARD_LIVE_MIN = 90; // same LIVE/STALE threshold as the Cesium gold menu
+const CAREGAP_PRESETS = [
+  { key: 'all', label: 'All CareGap', color: '#0ea5e9', layers: ['local-hospitals', 'local-overture-healthcare', 'local-caregap', 'local-caregap-pop', 'local-caregap-traveltime', 'local-caregap-dam-downstream', 'local-caregap-netctx', 'local-caregap-fac-netctx', 'local-caregap-hazard', 'local-caregap-ind-overture', 'live-fires', 'live-perimeters', 'live-earthquakes'] },
+  { key: 'hospitals', label: '✚ Hospitals', color: '#22c55e', layers: ['local-hospitals', 'local-overture-healthcare'] },
+  { key: 'hazard', label: '▲ Hazards', color: '#ef4444', layers: ['local-caregap-hazard', 'live-fires', 'live-perimeters', 'live-earthquakes', 'gdacs-alerts'] },
+  { key: 'smoke', label: '💨 Smoke/Fires', color: '#fb923c', layers: ['live-fires', 'live-perimeters', 'local-caregap-hazard', 'local-hospitals', 'local-overture-healthcare'] },
+  { key: 'medevac', label: '🚁 Medevac/Air', color: '#eab308', layers: ['live-military', 'live-flights', 'nav-quality', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-hazard'] },
+  { key: 'water', label: '≈ Dams/Water', color: '#06b6d4', layers: ['local-caregap-dam-downstream', 'local-dams'] },
+  { key: 'network', label: '((•)) Network', color: '#3b82f6', layers: ['local-caregap-netctx', 'local-caregap-fac-netctx', 'local-datacenters'] },
+  { key: 'gaps', label: '◆ Care Gaps', color: '#f97316', layers: ['local-caregap', 'local-caregap-pop', 'local-caregap-traveltime', 'local-caregap-ind-overture'] },
+];
+const CAREGAP_PRESET_MANAGED_IDS = [...new Set(CAREGAP_PRESETS.flatMap((g) => g.layers))];
+
+function enableCaregapLayerIds(ids) {
+  const allDefs = [...LAYERS, ...LIVE];
+  for (const id of ids) {
+    const def = allDefs.find((d) => d.id === id);
+    if (!def) continue;
+    const cb = document.querySelector(`#row-${CSS.escape(id)} input`);
+    if (cb && !cb.checked) cb.checked = true;
+    if (wanted.get(id) !== true) setLayer(def, true);
+  }
+}
+
 async function buildCaregapPanel(parent) {
   const box = document.createElement('details');
   box.id = 'caregap-summary';
@@ -3634,8 +3657,55 @@ async function buildCaregapPanel(parent) {
     </div>
     <div class="cg-h">● Live now <span class="cg-upd" id="cg-live-upd"></span></div>
     <div class="cg-stats" id="cg-live">waiting for live layers…</div>
+    <div class="cg-presets" id="cg-presets"></div>
+    <button type="button" class="cg-triage-toggle" id="cg-triage-toggle">⚡ Live Golden-Hour Triage (Top 10) ▸</button>
+    <div class="cg-triage" id="cg-triage" style="display:none"></div>
     <div class="cg-stats" id="cg-stats">loading summaries…</div>`;
   parent.append(box);
+
+  const presetsHost = box.querySelector('#cg-presets');
+  let activePreset = 'all';
+  const presetBtns = new Map();
+  const stylePreset = (btn, g, on) => {
+    btn.style.borderColor = g.color;
+    btn.style.background = on ? g.color : 'rgba(15,23,42,.75)';
+  };
+  for (const g of CAREGAP_PRESETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = g.label;
+    stylePreset(btn, g, g.key === activePreset);
+    btn.addEventListener('click', () => {
+      activePreset = g.key;
+      for (const [k, b] of presetBtns) {
+        const grp = CAREGAP_PRESETS.find((x) => x.key === k);
+        if (grp) stylePreset(b, grp, k === activePreset);
+      }
+      const keepSet = new Set(g.layers);
+      const allDefs = [...LAYERS, ...LIVE];
+      for (const lid of CAREGAP_PRESET_MANAGED_IDS) {
+        const shouldEnable = keepSet.has(lid);
+        const def = allDefs.find((d) => d.id === lid);
+        if (!def) continue;
+        const cb = document.querySelector(`#row-${CSS.escape(lid)} input`);
+        if (cb && cb.checked !== shouldEnable) cb.checked = shouldEnable;
+        if (Boolean(wanted.get(lid)) !== shouldEnable) setLayer(def, shouldEnable);
+      }
+    });
+    presetBtns.set(g.key, btn);
+    presetsHost.append(btn);
+  }
+
+  const triageBtn = box.querySelector('#cg-triage-toggle');
+  const triageTray = box.querySelector('#cg-triage');
+  triageBtn.addEventListener('click', () => {
+    const open = triageTray.style.display === 'none';
+    triageTray.style.display = open ? 'block' : 'none';
+    triageBtn.textContent = open
+      ? '⚡ Hide Golden-Hour Triage (Top 10) ▾'
+      : '⚡ Live Golden-Hour Triage (Top 10) ▸';
+  });
+
   renderLiveBlock();
   setInterval(() => { if (!document.hidden) renderLiveBlock(); }, LIVE_BLOCK_SEC * 1000);
   await renderCaregapStats();
@@ -3739,7 +3809,259 @@ async function renderCaregapStats() {
       say(`${label} · ${lat.toFixed(2)}, ${lon.toFixed(2)}`);
     }
   }));
+  renderTriageTray(hz);
   fillGlobalSatList().catch((e) => { const el = document.getElementById('cg-globalsat'); if (el) el.textContent = 'Global Satellites unavailable: ' + e.message; });
+}
+
+let triageTourTimer = null;
+function triageBadgeLabel(item) {
+  const sev = Number(item.severity) || 0;
+  const agri = new Set(['IN', 'CN', 'PK', 'BD', 'EG', 'NG', 'GH', 'ML', 'BR', 'ID']);
+  if (item.hazard === 'wildfire') {
+    if (sev >= 0.45) return agri.has(item.iso2) ? 'MAJOR BIOMASS / FIRE' : 'MAJOR WILDFIRE';
+    if (sev >= 0.25) return agri.has(item.iso2) ? 'MODERATE BIOMASS / FIRE' : 'MODERATE WILDFIRE';
+    return 'DEVELOPING WILDFIRE CLUSTER';
+  }
+  if (item.hazard === 'smoke-plume') return sev >= 0.45 ? 'MAJOR SMOKE / BIOMASS' : 'MODERATE SMOKE / BIOMASS';
+  if (item.hazard === 'medevac-airbridge') return 'HELI & DRONE AIRBRIDGE';
+  if (item.hazard === 'earthquake') return 'EARTHQUAKE';
+  if (item.hazard === 'GDACS storm/flood') return 'STORM / FLOOD';
+  return String(item.hazard || 'HAZARD').toUpperCase();
+}
+function fmtTriagePop(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return 'Not reported';
+  if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+  if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
+  return String(Math.round(v));
+}
+function buildTriageTabsFromHz(hz) {
+  if (!hz) return [];
+  const rawTop = Array.isArray(hz.top_facilities_diverse) && hz.top_facilities_diverse.length
+    ? hz.top_facilities_diverse
+    : (Array.isArray(hz.top_facilities) ? hz.top_facilities : []);
+  const topCorridors = rawTop.filter((f) => {
+    if (!f || !Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lon))) return false;
+    if (f.hazard === 'wildfire') {
+      const sev = Number(f.severity) || 0;
+      const ev = String(f.event || '');
+      const near5 = Number((ev.match(/(\d+)\s*fires<=5km/) || [])[1]) || 0;
+      const near25 = Number((ev.match(/(\d+)<=25km/) || [])[1]) || 0;
+      if (sev < 0.25 && near5 < 2 && near25 < 5) return false;
+    }
+    return true;
+  }).slice(0, 10).map((f, i) => ({
+    rank: i + 1, id: f.id || `fac-${i}`, name: f.name || 'Healthcare facility', iso2: f.iso2 || '—',
+    lat: Number(f.lat), lon: Number(f.lon), hazard: f.hazard || 'hazard', event: f.event || '',
+    severity: Number(f.severity) || 0, catchmentPop: fmtTriagePop(f.catchment_pop),
+    altFacilityKm: Number.isFinite(Number(f.alt_facility_km)) ? Number(f.alt_facility_km) : null,
+  }));
+  const quakes = Array.isArray(hz.quakes) ? hz.quakes
+    .filter((q) => q && Number.isFinite(Number(q.lat)) && Number.isFinite(Number(q.lon)) && (!q.time_utc || Date.now() - Date.parse(q.time_utc) <= 7 * 86_400_000))
+    .sort((a, b) => (Date.parse(b.time_utc) || 0) - (Date.parse(a.time_utc) || 0))
+    .slice(0, 10)
+    .map((q, i) => ({
+      rank: i + 1, id: q.id || `quake-${i}`, name: q.place || `M${q.mag} Earthquake`, iso2: `M${Number(q.mag).toFixed(1)}`,
+      lat: Number(q.lat), lon: Number(q.lon), hazard: 'earthquake',
+      event: `${q.time_utc ? `${Math.max(0, Math.round((Date.now() - Date.parse(q.time_utc)) / 3_600_000))} h ago · ` : ''}${q.facilities || 0} facilities in ${q.radius_km || 0} km radius · depth ${Math.round(Number(q.depth_km) || 0)} km`,
+      severity: Number(q.mag) || 0, catchmentPop: `${q.facilities || 0} clinics`,
+      altFacilityKm: Number.isFinite(Number(q.radius_km)) ? Number(q.radius_km) : null,
+    })) : [];
+  const floods = Array.isArray(hz.top_areas_025deg) ? hz.top_areas_025deg
+    .filter((a) => a && a.main_hazard === 'GDACS storm/flood' && Number.isFinite(Number(a.cell_lat)) && Number.isFinite(Number(a.cell_lon)))
+    .slice(0, 10)
+    .map((a, i) => ({
+      rank: i + 1, id: `flood-${i}`, name: `Storm / Flood Corridor (${a.iso2 || 'Global'})`, iso2: a.iso2 || '—',
+      lat: Number(a.cell_lat), lon: Number(a.cell_lon), hazard: 'GDACS storm/flood',
+      event: `${a.facilities || 0} exposed facilities in 0.25° cell`,
+      severity: 0.5, catchmentPop: fmtTriagePop(a.catchment_pop), altFacilityKm: null,
+    })) : [];
+  const liveFlat = (byCountry) => Object.values(byCountry || {}).flatMap((rows) => (Array.isArray(rows) ? rows : []))
+    .filter((r) => r && Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)));
+  const liveName = (r) => (r.name && !/^osm_/.test(r.name) ? r.name : `${String(r.category || 'Healthcare facility').replace(/^osm_/, '').replace(/_/g, ' ')} (${r.iso2 || '—'})`);
+  const liveRow = (r, idx, extra = {}) => ({
+    rank: idx + 1, id: r.id || `live-${idx}`, name: liveName(r), iso2: r.iso2 || '—',
+    lat: Number(r.lat), lon: Number(r.lon), hazard: r.hazard || 'hazard', severity: Number(r.severity) || 0,
+    event: String(r.event || '').replace(/fires/g, 'VIIRS fires '), catchmentPop: fmtTriagePop(r.catchment_pop),
+    altFacilityKm: Number.isFinite(Number(r.alt_facility_km)) ? Number(r.alt_facility_km) : null, ...extra,
+  });
+  const fireSmoke = liveFlat(hz.top_fire_by_country)
+    .sort((a, b) => (Number(b.priority_score) || 0) - (Number(a.priority_score) || 0))
+    .slice(0, 12)
+    .map((r, i) => liveRow(r, i, { event: `${String(r.event || '').replace(/fires/g, 'VIIRS fires ')} · live FIRMS rolling 24 h` }));
+  const seenSatIso = new Set();
+  const satItems = topCorridors.filter((c) => {
+    if (seenSatIso.has(c.iso2)) return false;
+    seenSatIso.add(c.iso2);
+    return true;
+  }).slice(0, 12).map((c, i) => ({ ...c, rank: i + 1, id: `sat-${c.id}` }));
+  const medevac = [...liveFlat(hz.top_by_country), ...liveFlat(hz.top_fire_by_country)]
+    .filter((r, i, all) => Number(r.alt_facility_km) >= 20 && all.findIndex((x) => x.id === r.id) === i)
+    .sort((a, b) => (Number(b.alt_facility_km) * (Number(b.severity) || 0.1)) - (Number(a.alt_facility_km) * (Number(a.severity) || 0.1)))
+    .slice(0, 10)
+    .map((r, i) => liveRow(r, i, {
+      hazard: 'medevac-airbridge',
+      event: `${String(r.event || r.hazard || '').replace(/fires/g, 'VIIRS fires ')} · nearest backup ${Number(r.alt_facility_km).toFixed(0)} km · rotor/drone airbridge candidate`,
+    }));
+  return [
+    { key: 'all', label: '🔥 Top Facilities', color: '#f43f5e', items: topCorridors },
+    { key: 'quake', label: '🌎 Earthquakes', color: '#f59e0b', items: quakes },
+    { key: 'flood', label: '🌊 Cyclones/Floods', color: '#38bdf8', items: floods },
+    { key: 'smoke', label: '💨 Fire & Smoke', color: '#fb923c', items: fireSmoke },
+    { key: 'sat', label: '🛰️ Global Satellites', color: '#a855f7', items: satItems },
+    { key: 'heli', label: '🚁 Heli & Drone Medevac', color: '#eab308', items: medevac },
+  ];
+}
+
+function renderTriageTray(hz) {
+  const tray = document.getElementById('cg-triage');
+  if (!tray) return;
+  if (triageTourTimer) { clearInterval(triageTourTimer); triageTourTimer = null; }
+  tray.replaceChildren();
+  const tabs = buildTriageTabsFromHz(hz);
+  if (!tabs.length) {
+    tray.innerHTML = '<div class="cg-note">Hazard model summary not reported yet.</div>';
+    return;
+  }
+  let activeTab = 'all';
+  let searchQuery = '';
+  let tourIdx = 0;
+
+  const searchRow = document.createElement('div');
+  searchRow.className = 'cg-triage-search';
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.placeholder = 'Filter hospital, country, or hazard…';
+  searchInput.setAttribute('aria-label', 'Filter triage corridors');
+  const tourBtn = document.createElement('button');
+  tourBtn.type = 'button';
+  tourBtn.className = 'cg-triage-tour';
+  tourBtn.textContent = '▶ Auto-Tour';
+  searchRow.append(searchInput, tourBtn);
+
+  const tabBar = document.createElement('div');
+  tabBar.className = 'cg-triage-tabs';
+  const listEl = document.createElement('div');
+
+  function drawList() {
+    listEl.replaceChildren();
+    const grp = tabs.find((t) => t.key === activeTab) || tabs[0];
+    const items = (grp.items || []).filter((it) => {
+      if (!searchQuery) return true;
+      return `${it.name} ${it.iso2} ${it.hazard} ${it.event || ''}`.toLowerCase().includes(searchQuery);
+    });
+    if (!items.length) {
+      listEl.innerHTML = '<div class="cg-note">No matching triage corridors in this feed.</div>';
+      return;
+    }
+    for (const item of items) {
+      const badge = triageBadgeLabel(item);
+      const card = document.createElement('div');
+      card.className = 'cg-triage-card';
+      card.style.borderLeftColor = grp.color;
+      const top = document.createElement('div');
+      top.className = 'cg-triage-top';
+      top.textContent = `#${item.rank} ${item.name} (${item.iso2}) · [${badge}]`;
+      const meta = document.createElement('div');
+      meta.className = 'cg-triage-meta';
+      const altTxt = Number.isFinite(item.altFacilityKm) ? `${item.altFacilityKm.toFixed(1)} km` : 'Not reported';
+      meta.textContent = `Catchment ~${item.catchmentPop} · ${item.event || 'Active hazard'} · Nearest backup: ${altTxt}`;
+      const acts = document.createElement('div');
+      acts.className = 'cg-triage-acts';
+
+      const flyBtn = document.createElement('button');
+      flyBtn.type = 'button';
+      flyBtn.textContent = 'Fly & Inspect';
+      flyBtn.style.cssText = 'border:1px solid #38bdf8;background:rgba(14,165,233,.2)';
+      flyBtn.addEventListener('click', () => {
+        const layers = ['local-caregap-hazard', 'live-fires', 'live-perimeters', 'live-earthquakes', 'live-satellites', 'local-hospitals', 'local-overture-healthcare'];
+        if (item.hazard === 'medevac-airbridge') layers.push('live-military', 'nav-quality', 'live-flights');
+        enableCaregapLayerIds(layers);
+        map.flyTo({ center: [item.lon, item.lat], zoom: item.hazard === 'earthquake' ? 8 : 11, pitch: 40, duration: 2200, essential: true });
+        showBriefingPanel(item);
+      });
+
+      const driveBtn = document.createElement('button');
+      driveBtn.type = 'button';
+      driveBtn.textContent = 'Drive ↗';
+      driveBtn.style.cssText = 'border:1px solid #34d399;background:rgba(16,185,129,.2)';
+      driveBtn.addEventListener('click', () => {
+        const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${item.lat},${item.lon}`)}&travelmode=driving`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      });
+
+      const sitrepBtn = document.createElement('button');
+      sitrepBtn.type = 'button';
+      sitrepBtn.textContent = 'SitRep 📋';
+      sitrepBtn.style.cssText = 'border:1px solid #2dd4bf;background:rgba(20,184,166,.2)';
+      sitrepBtn.addEventListener('click', async () => {
+        const brief = [
+          '=== GOLDEN-HOUR DISPATCH SITREP ===',
+          `Rank & Facility: #${item.rank} ${item.name} (${item.iso2}) [${badge}]`,
+          `Timestamp (UTC): ${new Date().toISOString()}`,
+          `Coordinates: ${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`,
+          `Hazard / Event: ${item.hazard} — ${item.event || 'Active hazard'}`,
+          `Catchment / Scope: ${item.catchmentPop}`,
+          `Nearest Backup Distance: ${altTxt}`,
+          `Google Maps Route: https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lon}&travelmode=driving`,
+          '==================================',
+        ].join('\n');
+        try {
+          await navigator.clipboard.writeText(brief);
+          sitrepBtn.textContent = 'Copied! ✓';
+          setTimeout(() => { sitrepBtn.textContent = 'SitRep 📋'; }, 2000);
+        } catch { /* ignore */ }
+      });
+
+      acts.append(flyBtn, driveBtn, sitrepBtn);
+      card.append(top, meta, acts);
+      listEl.append(card);
+    }
+  }
+
+  for (const t of tabs) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t.label;
+    b.style.border = `1px solid ${t.color}`;
+    if (t.key === activeTab) b.style.background = t.color;
+    b.addEventListener('click', () => {
+      activeTab = t.key;
+      for (const child of tabBar.children) {
+        const m = tabs.find((x) => x.label === child.textContent);
+        child.style.background = child === b ? (m?.color || '#f43f5e') : 'rgba(15,23,42,.8)';
+      }
+      drawList();
+    });
+    tabBar.append(b);
+  }
+
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value.trim().toLowerCase();
+    drawList();
+  });
+
+  tourBtn.addEventListener('click', () => {
+    if (triageTourTimer) {
+      clearInterval(triageTourTimer);
+      triageTourTimer = null;
+      tourBtn.textContent = '▶ Auto-Tour';
+      return;
+    }
+    tourBtn.textContent = '⏹ Stop Tour';
+    const step = () => {
+      const cards = Array.from(listEl.querySelectorAll('.cg-triage-card'));
+      if (!cards.length) return;
+      const fly = cards[tourIdx % cards.length]?.querySelector('.cg-triage-acts button');
+      tourIdx += 1;
+      fly?.click();
+    };
+    step();
+    triageTourTimer = setInterval(step, 9000);
+  });
+
+  tray.append(searchRow, tabBar, listEl);
+  drawList();
 }
 
 /* Layer names carry no typed-in totals: where a total is known it comes from
@@ -4827,26 +5149,60 @@ function fpTelegraphBlock(lat, lon) {
   return wrap;
 }
 let fpLiveAbort = null;
-function fpLiveContextBlock(lat, lon) {
+function fpLiveContextBlock(lat, lon, opts = {}) {
   if (fpLiveAbort) { try { fpLiveAbort.abort(); } catch {} }
   const ac = new AbortController();
   fpLiveAbort = ac;
   const wrap = document.createElement('div');
   wrap.className = 'fp-live-ctx';
-  wrap.innerHTML = `<div class="fp-sec">Live air, smoke &amp; medevac context</div>
+  wrap.innerHTML = `<div class="fp-sec">Live air, smoke, GPS &amp; medevac context</div>
     <ul class="fp-ctx-list">
       <li class="why fp-smoke-row">Smoke / aerosol plume: checking Open-Meteo / CAMS…</li>
       <li class="sat fp-medevac-row">Air / medevac context (120 NM): checking weather &amp; ADS-B…</li>
+      <li class="sat fp-navq-row">GPS / GNSS navigation quality (ADS-B NACp): checking 250 NM…</li>
+      <li class="src fp-pulse-row">Space weather &amp; Global Disaster Pulse: checking NOAA / EONET / UN OCHA…</li>
     </ul>
     <div class="fp-btns">
       <button type="button" class="fp-n2yo-btn" style="border-color:#ffd166;background:rgba(255,209,102,.12)">Check overhead satellites (N2YO)</button>
+      <button type="button" class="fp-scenes-btn" style="border-color:#a855f7;background:rgba(168,85,247,.16)">Check Sentinel-2 &amp; Planet scenes</button>
     </div>
-    <div class="fp-note fp-n2yo-res"></div>`;
+    <div class="fp-note fp-n2yo-res"></div>
+    <div class="fp-note fp-scenes-res"></div>`;
+  const listEl = wrap.querySelector('.fp-ctx-list');
   const smokeEl = wrap.querySelector('.fp-smoke-row');
   const medEl = wrap.querySelector('.fp-medevac-row');
+  const navEl = wrap.querySelector('.fp-navq-row');
+  const pulseEl = wrap.querySelector('.fp-pulse-row');
   const n2Btn = wrap.querySelector('.fp-n2yo-btn');
   const n2Res = wrap.querySelector('.fp-n2yo-res');
+  const scBtn = wrap.querySelector('.fp-scenes-btn');
+  const scRes = wrap.querySelector('.fp-scenes-res');
   const q = `lat=${encodeURIComponent(lat.toFixed(4))}&lon=${encodeURIComponent(lon.toFixed(4))}`;
+
+  const near = fpNearest(lat, lon, { skipSelf: fpLast?.kind === 'facility', limit: 1 })[0];
+  const nearKm = near ? Number(near.d ?? near.km) : null;
+  const altKm = Number.isFinite(Number(opts.altFacilityKm)) ? Number(opts.altFacilityKm) : null;
+  const isAirbridge = Boolean(opts.isAirbridge) || (altKm !== null && altKm >= 20) || !near || (nearKm !== null && nearKm >= 20);
+  let airbridgeEl = null;
+  const updateAirbridge = (m) => {
+    if (!isAirbridge) return;
+    if (!airbridgeEl) {
+      airbridgeEl = document.createElement('li');
+      airbridgeEl.className = 'fp-airbridge';
+      listEl?.prepend(airbridgeEl);
+    }
+    const reason = near && nearKm !== null
+      ? `nearest documented ground facility ${near.name} at ${nearKm.toFixed(1)} km`
+      : altKm !== null
+        ? `nearest documented backup ${altKm.toFixed(1)} km`
+        : 'none within 250 km';
+    const adsbPart = m?.status === 'ok'
+      ? `ADS-B (120 NM): ${m.rotorcraftCount120nm ?? 0} rotorcraft, ${m.aircraftCount120nm ?? 0} aircraft` +
+        (m.windKt != null ? ` · Wind ${m.windKt} kt, Vis ${m.visibilityKm ?? 'Not reported'} km` : '')
+      : 'ADS-B & weather: Not reported';
+    airbridgeEl.textContent = `Heli & Drone Medevac Airbridge Advisory: No documented ground hospital within 20 km (${reason}). ${adsbPart}. Landing conditions, aircraft availability & dispatch: Not verified`;
+  };
+  if (isAirbridge) updateAirbridge(null);
 
   fetch(`/api/air-quality/smoke?${q}`, { signal: ac.signal })
     .then((r) => (r.ok ? r.json() : null))
@@ -4876,6 +5232,7 @@ function fpLiveContextBlock(lat, lon) {
         medEl.textContent = 'Air / medevac context: Not reported';
         return;
       }
+      updateAirbridge(m);
       const wx = [];
       if (m.windKt != null) wx.push(`Wind ${m.windKt} kt${m.windDirDeg != null ? ` (${m.windDirDeg}°)` : ''}`);
       if (m.gustsKt != null) wx.push(`Gusts ${m.gustsKt} kt`);
@@ -4888,7 +5245,6 @@ function fpLiveContextBlock(lat, lon) {
       medEl.textContent = line;
       if (fpLast) fpLast.lines.push(line);
       if (fpLast?.kind === 'fire' && m.windDirDeg != null && m.windKt != null && Number.isFinite(Number(m.windDirDeg)) && Number(m.windKt) >= 5) {
-        const near = fpNearest(lat, lon, { skipSelf: fpLast?.kind === 'facility', limit: 1 })[0];
         if (near) {
           const downwind = (Number(m.windDirDeg) + 180) % 360;
           const brg = fpBearing(lat, lon, near.lat, near.lon);
@@ -4898,13 +5254,59 @@ function fpLiveContextBlock(lat, lon) {
             const li = document.createElement('li');
             li.className = 'why';
             li.textContent = caution;
-            wrap.querySelector('.fp-ctx-list')?.append(li);
+            listEl?.append(li);
             fpLast.lines.push(caution);
           }
         }
       }
     })
     .catch(() => { if (!ac.signal.aborted) medEl.textContent = 'Air / medevac context: Not reported'; });
+
+  fetch(`/api/caregap/navigation-quality?${q}`, { signal: ac.signal })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((nav) => {
+      if (ac.signal.aborted) return;
+      if (!nav || !Array.isArray(nav.features)) {
+        navEl.textContent = 'GPS / GNSS navigation quality (ADS-B NACp): Not reported';
+        return;
+      }
+      const sum = nav.features.reduce((acc, ft) => {
+        const p = ft.properties || {};
+        acc.samples += Number(p.samples) || 0;
+        acc.reported += Number(p.reported) || 0;
+        acc.low += Number(p.low_accuracy) || 0;
+        if (p.state === 'low-accuracy-reported') acc.cells += 1;
+        return acc;
+      }, { samples: 0, reported: 0, low: 0, cells: 0 });
+      const pct = sum.reported ? Math.round((sum.low / sum.reported) * 100) : null;
+      const cond = sum.reported === 0
+        ? 'No aircraft receiver coverage here right now — GPS condition unknown, not clear.'
+        : pct >= 20
+          ? 'Possible GNSS interference — plan relief navigation with backups.'
+          : 'No strong interference signature right now.';
+      const line = `GPS / GNSS quality (ADS-B NACp, ${nav.source || 'adsb.lol'}${nav.stale ? ', stale' : ''}): ${sum.samples} samples, ${sum.low}/${sum.reported} degraded${pct !== null ? ` (${pct}%)` : ''}, ${sum.cells} affected 0.5° cells. ${cond} Cause: Not verified.`;
+      navEl.textContent = line;
+      if (fpLast) fpLast.lines.push(line);
+    })
+    .catch(() => { if (!ac.signal.aborted) navEl.textContent = 'GPS / GNSS navigation quality (ADS-B NACp): Not reported'; });
+
+  fetch(`/api/humanitarian/global-pulse?${q}`, { signal: ac.signal })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((pulse) => {
+      if (ac.signal.aborted) return;
+      if (!pulse || pulse.status !== 'ok') {
+        pulseEl.textContent = 'Space weather & Global Disaster Pulse: Not reported';
+        return;
+      }
+      const eTop = pulse.nearestEonet?.[0];
+      const eStr = eTop ? ` · Nearest NASA EONET: ${eTop.title} (${eTop.category}${eTop.distanceKm != null ? `, ${eTop.distanceKm} km` : ''})` : '';
+      const rwTop = pulse.reliefWebDisasters?.[0];
+      const rwStr = rwTop ? ` · UN OCHA ReliefWeb: ${rwTop.name}` : '';
+      const line = `Global Pulse (NOAA SWPC / NASA EONET / UN OCHA): Kp ${pulse.kpIndex ?? 'Not reported'} (${pulse.spaceWeatherStatus || 'Not reported'})${eStr}${rwStr}`;
+      pulseEl.textContent = line;
+      if (fpLast) fpLast.lines.push(line);
+    })
+    .catch(() => { if (!ac.signal.aborted) pulseEl.textContent = 'Space weather & Global Disaster Pulse: Not reported'; });
 
   n2Btn.addEventListener('click', async () => {
     n2Btn.disabled = true;
@@ -4918,7 +5320,73 @@ function fpLiveContextBlock(lat, lon) {
       n2Btn.disabled = false;
     }
   });
+
+  scBtn.addEventListener('click', async () => {
+    scBtn.disabled = true;
+    scRes.textContent = 'Querying Copernicus Sentinel-2 & Planet Labs scenes…';
+    try {
+      const [cop, pl] = await Promise.all([
+        fetch(`/api/copernicus/scenes?${q}`, { cache: 'no-store' }).then((r) => r.json().catch(() => null)).catch(() => null),
+        fetch(`/api/planet/scenes?${q}`, { cache: 'no-store' }).then((r) => r.json().catch(() => null)).catch(() => null),
+      ]);
+      const parts = [];
+      if (cop?.status === 'ok' && cop.scenes?.length) {
+        const top = cop.scenes[0];
+        const dt = top.datetime ? `${String(top.datetime).slice(0, 16).replace('T', ' ')} UTC` : 'Not reported';
+        parts.push(`<div><b>Sentinel-2 (10m):</b> ${fmt(cop.totalReturned ?? cop.scenes.length)} scenes · latest ${fpE(dt)} · ${top.cloudCover ?? 'Not reported'}% cloud</div>`);
+      } else {
+        parts.push(`<div><b>Sentinel-2 (10m):</b> ${fpE(cop?.reason || cop?.error || 'Not reported')}</div>`);
+      }
+      if (pl?.status === 'ok' && pl.scenes?.length) {
+        const top = pl.scenes[0];
+        const dt = top.acquired ? `${String(top.acquired).slice(0, 16).replace('T', ' ')} UTC` : 'Not reported';
+        parts.push(`<div><b>Planet (0.5m–3m):</b> ${fmt(pl.totalReturned ?? pl.scenes.length)} scenes · latest ${fpE(dt)} · ${top.pixelResolutionM ?? '0.5–3'}m · ${top.cloudCover ?? 'Not reported'}% cloud</div>`);
+      } else {
+        parts.push(`<div><b>Planet (0.5m–3m):</b> ${fpE(pl?.reason || pl?.error || 'Not reported')}</div>`);
+      }
+      scRes.innerHTML = parts.join('');
+    } catch (e) {
+      scRes.textContent = `Satellite scenes: Not reported (${String(e?.message || e).slice(0, 80)})`;
+    } finally {
+      scBtn.disabled = false;
+    }
+  });
   return wrap;
+}
+
+function showBriefingPanel(item) {
+  const el = fpRoot();
+  const lat = Number(item.lat), lon = Number(item.lon);
+  const badge = triageBadgeLabel(item);
+  const sevCls = item.hazard === 'medevac-airbridge' || Number(item.severity) >= 0.45 ? 'high'
+    : Number(item.severity) >= 0.25 ? 'med' : 'info';
+  const title = `${item.name} (${item.iso2})`;
+  const altTxt = Number.isFinite(item.altFacilityKm) ? `${item.altFacilityKm.toFixed(1)} km` : 'Not reported';
+  const lines = [
+    `Record source: CareGap Golden-Hour Triage (${item.hazard})`,
+    `Matched event: ${item.event || 'Active hazard exposure'}`,
+    `Catchment / scope: ${item.catchmentPop || 'Not reported'}`,
+    `Nearest backup distance: ${altTxt}`,
+    `Coordinates: ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+  ];
+  fpLast = { kind: 'triage', lat, lon, title, lines: [...lines] };
+  fpBody.innerHTML = `<h3>${fpE(title)}</h3>${fpLayerTipHtml('local-caregap-hazard', 'Golden-Hour Multi-Hazard Triage')}
+    <div class="fp-hero"><div class="fp-hero-top"><span class="fp-badge ${sevCls}">${fpE(badge)}</span><span style="color:#9fb8c6;font-size:10.5px">#${fpE(String(item.rank || '—'))}</span></div>
+      <div class="fp-reason">${fpE(item.event || 'Active hazard exposure')}</div></div>
+    <ul>${lines.map((t) => `<li${/^Record source/.test(t) ? ' class="src"' : ''}>${fpE(t)}</li>`).join('')}</ul>
+    <div class="fp-btns">${fpLink(fpGDir(null, null, lat, lon), 'Drive here - Google Maps')}
+    ${fpLink(`https://www.openstreetmap.org/directions?to=${fpLL(lat, lon)}`, 'OSM directions', '#38bdf8')}
+    <button type="button" class="fp-sitrep" style="border-color:#2dd4bf;background:rgba(20,184,166,.16)">Copy SitRep</button></div>`;
+  fpBody.append(fpLiveContextBlock(lat, lon, {
+    altFacilityKm: item.altFacilityKm,
+    isAirbridge: item.hazard === 'medevac-airbridge',
+  }));
+  fpBody.append(fpHospitalBlock(lat, lon, { fromLabel: 'this triage site' }));
+  fpWireSitrep();
+  fpWireTips();
+  el.style.display = 'block';
+  document.body.classList.add('fp-open');
+  el.scrollTop = 0;
 }
 function fpFireInfo(p) {
   const tok = String(p.name || '').split(/\s+/);
