@@ -40,6 +40,10 @@ npm ci
 cp .env.example .env    # add the keys above
 npx vite --host 127.0.0.1 --port 4173
 # open http://127.0.0.1:4173/globe-maplibre.html
+
+# Separate Telegraph Hackathon Season II port (4175):
+npm run dev:hackathon
+# open http://127.0.0.1:4175/hackathon.html
 ```
 
 ## Try the Telegraph flow
