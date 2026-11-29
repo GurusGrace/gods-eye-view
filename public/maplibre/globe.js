@@ -429,16 +429,16 @@ const map = new maplibregl.Map({
       { id: 'gev-raster-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': 'rgba(0,0,0,0)' } },
       { id: 'road-minor', type: 'line', source: 'roads', 'source-layer': 'transportation',
         filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'minor', 'residential', 'service']]],
-        paint: { 'line-color': '#c9d4dd', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.4, 12, 1.1, 15, 2.2] } },
+        paint: { 'line-color': '#e2e8f0', 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 2.0, 15, 3.4] } },
       { id: 'road-primary', type: 'line', source: 'roads', 'source-layer': 'transportation',
         filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary']]],
-        paint: { 'line-color': '#f0ead6', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 2, 15, 3.4] } },
+        paint: { 'line-color': '#fef3c7', 'line-opacity': 0.92, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 12, 3.2, 15, 5.2] } },
       { id: 'road-trunk', type: 'line', source: 'roads', 'source-layer': 'transportation',
         filter: ['in', ['get', 'class'], ['literal', ['trunk', 'trunk_link']]],
-        paint: { 'line-color': '#ffe08a', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.1, 12, 2.6, 15, 4.4] } },
+        paint: { 'line-color': '#fde047', 'line-opacity': 0.95, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.8, 12, 4.0, 15, 6.4] } },
       { id: 'road-motorway', type: 'line', source: 'roads', 'source-layer': 'transportation',
         filter: ['in', ['get', 'class'], ['literal', ['motorway', 'motorway_link']]],
-        paint: { 'line-color': '#ffb84d', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 12, 3.2, 15, 5.4] } },
+        paint: { 'line-color': '#fb923c', 'line-opacity': 0.98, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 2.2, 12, 4.8, 15, 7.6] } },
       { id: 'gev-fill-anchor', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': 'rgba(0,0,0,0)' } },
       { id: 'state-borders', type: 'line', source: 'roads', 'source-layer': 'boundary', minzoom: 3.5,
         filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
@@ -2055,8 +2055,8 @@ async function addTraffic(def) {
       paint: {
         'line-color': ['interpolate', ['linear'], ['coalesce', ['get', 'traffic_level'], 1],
           0.0, '#dc2626', 0.35, '#ef4444', 0.65, '#f59e0b', 0.85, '#84cc16', 1.0, '#22c55e'],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 12, 3.2, 16, 6.0],
-        'line-opacity': 0.88,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.0, 12, 4.8, 16, 8.0],
+        'line-opacity': 0.96,
       },
     });
     ids.push(def.id + '-flow-lines');
@@ -2071,9 +2071,9 @@ async function addTraffic(def) {
       minzoom: 9,
       paint: {
         'line-color': '#fffbeb',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 13, 2.8, 16, 4.2],
-        'line-opacity': 0.92,
-        'line-dasharray': [0.35, 3.65],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.4, 13, 4.2, 16, 6.0],
+        'line-opacity': 0.96,
+        'line-dasharray': [0.4, 3.6],
       },
     });
     ids.push(def.id + '-flow-vehicles');
