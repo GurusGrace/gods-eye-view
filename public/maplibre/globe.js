@@ -2011,12 +2011,80 @@ async function addGibs(def) {
 }
 
 async function addTraffic(def) {
-  /* The Cesium traffic layer falls back to OpenFreeMap road classes when no
-   * TomTom key is configured; this is that fallback - road class only, NOT
-   * live congestion. */
+  /* Live TomTom traffic flow + road closures when TOMTOM_API_KEY is configured
+   * on the server; falls back cleanly to OpenFreeMap road classes otherwise. */
   let hasKey = false;
   try { hasKey = !!(await (await fetch('/api/tomtom/status')).json()).hasKey; } catch { /* status down */ }
   const ids = [];
+  if (hasKey) {
+    if (!map.getSource(def.id + '-flow')) {
+      map.addSource(def.id + '-flow', {
+        type: 'vector',
+        tiles: [`${location.origin}/api/tomtom/flow/{z}/{x}/{y}.pbf`],
+        minzoom: 6,
+        maxzoom: 18,
+      });
+    }
+    map.addLayer({
+      id: def.id + '-flow-lines',
+      type: 'line',
+      source: def.id + '-flow',
+      'source-layer': 'Traffic flow',
+      paint: {
+        'line-color': ['interpolate', ['linear'], ['coalesce', ['get', 'traffic_level'], 1],
+          0.0, '#dc2626', 0.35, '#ef4444', 0.65, '#f59e0b', 0.85, '#84cc16', 1.0, '#22c55e'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 12, 2.8, 16, 5.5],
+        'line-opacity': 0.9,
+      },
+    });
+    ids.push(def.id + '-flow-lines');
+    pickLayers.set(def.id + '-flow-lines', def.id);
+
+    if (!map.getSource(def.id + '-incidents')) {
+      map.addSource(def.id + '-incidents', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    }
+    map.addLayer({
+      id: def.id + '-incidents-pts',
+      type: 'circle',
+      source: def.id + '-incidents',
+      minzoom: 7,
+      paint: {
+        'circle-color': ['case', ['==', ['get', 'road_closed'], true], '#dc2626', '#f97316'],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 4, 13, 8],
+        'circle-stroke-width': 2,
+        'circle-stroke-color': '#ffffff',
+      },
+    });
+    ids.push(def.id + '-incidents-pts');
+    pickLayers.set(def.id + '-incidents-pts', def.id);
+
+    const refreshIncidents = async () => {
+      if (stats[def.id]?.enabled === false) return;
+      if (map.getZoom() < 8) { setCount(def, 'live flow (z8+ closures)'); return; }
+      const b = map.getBounds();
+      const c = map.getCenter();
+      const w = Math.max(b.getWest(), c.lng - 3.5);
+      const e = Math.min(b.getEast(), c.lng + 3.5);
+      const s = Math.max(b.getSouth(), c.lat - 3.5);
+      const n = Math.min(b.getNorth(), c.lat + 3.5);
+      try {
+        const r = await fetch(`/api/tomtom/incidents?bbox=${encodeURIComponent(`${w.toFixed(3)},${s.toFixed(3)},${e.toFixed(3)},${n.toFixed(3)}`)}`);
+        if (!r.ok) return;
+        const fc = await r.json();
+        map.getSource(def.id + '-incidents')?.setData(fc);
+        const closed = (fc.features || []).filter((f) => f.properties?.road_closed).length;
+        setCount(def, closed ? `live · ${closed} closed` : `live · ${fc.features?.length || 0} inc`);
+      } catch { /* ignore transient error */ }
+    };
+    refreshIncidents();
+    let incT = 0;
+    map.on('moveend', () => { clearTimeout(incT); incT = setTimeout(() => { refreshIncidents(); }, 900); });
+    trackLayers(def, ids);
+    stats[def.id] = { features: 'live TomTom flow + road closures', enabled: true };
+    setCount(def, 'live flow');
+    return;
+  }
+
   map.addLayer({ id: def.id + '-roads', type: 'line', source: 'roads', 'source-layer': 'transportation',
     filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
     paint: { 'line-color': ['match', ['get', 'class'], 'motorway', '#ff5d73', 'trunk', '#ff8a5b', 'primary', '#ffc15b', 'secondary', '#ffe08a', '#d9f99d'],
@@ -2024,8 +2092,8 @@ async function addTraffic(def) {
   ids.push(def.id + '-roads');
   pickLayers.set(def.id + '-roads', def.id);
   trackLayers(def, ids);
-  stats[def.id] = { features: hasKey ? 'road classes (TomTom key present)' : 'road classes - no live flow', enabled: true };
-  setCount(def, hasKey ? 'classes' : 'no flow');
+  stats[def.id] = { features: 'road classes - add TOMTOM_API_KEY for live flow/closures', enabled: true };
+  setCount(def, 'no key');
 }
 
 

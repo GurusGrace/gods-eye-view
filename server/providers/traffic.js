@@ -191,6 +191,81 @@ export function tomtomProxy() {
           return;
         }
 
+        if (urlPath === '/incidents') {
+          if (!process.env.TOMTOM_API_KEY) {
+            sendJson(503, { error: 'no_key', type: 'FeatureCollection', features: [] });
+            return;
+          }
+          const qs = new URL(req.url, 'http://127.0.0.1').searchParams;
+          const rawBbox = String(qs.get('bbox') || '').trim();
+          const parts = rawBbox.split(',').map(Number);
+          if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) {
+            sendJson(400, { error: 'invalid_bbox' });
+            return;
+          }
+          const [w, s, e, n] = parts;
+          if (Math.abs(e - w) > 8 || Math.abs(n - s) > 8 || w >= e || s >= n) {
+            sendJson(400, { error: 'bbox_too_large' });
+            return;
+          }
+          const incKey = `inc:${w.toFixed(2)},${s.toFixed(2)},${e.toFixed(2)},${n.toFixed(2)}`;
+          const nowInc = Date.now();
+          const cached = mem.get(incKey);
+          if (cached && nowInc - cached.at < TILE_TTL_MS) {
+            sendJson(200, cached.data, { 'x-tomtom-cache': 'HIT' });
+            return;
+          }
+          if (isTomTomOverBudget(currentBudget(), dailyBudgetLimit())) {
+            if (cached) sendJson(200, cached.data, { 'x-tomtom-cache': 'STALE-BUDGET' });
+            else sendJson(429, { error: 'budget' });
+            return;
+          }
+          recordUpstreamFetch();
+          const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay,roadNumbers}}}';
+          const incUrl =
+            'https://api.tomtom.com/traffic/services/5/incidentDetails' +
+            `?bbox=${encodeURIComponent(`${w},${s},${e},${n}`)}` +
+            `&fields=${encodeURIComponent(fields)}` +
+            '&language=en-GB&categoryFilter=0,1,2,3,4,5,6,7,8,9,10,11,14' +
+            `&key=${encodeURIComponent(process.env.TOMTOM_API_KEY)}`;
+          const upRes = await fetch(incUrl, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+          if (!upRes.ok) {
+            sendJson(502, { error: 'upstream_error' });
+            return;
+          }
+          const payload = await upRes.json();
+          const CAT = { 0: 'Unknown', 1: 'Accident', 2: 'Fog', 3: 'Dangerous conditions', 4: 'Rain', 5: 'Ice', 6: 'Jam', 7: 'Lane closed', 8: 'Road closed', 9: 'Road works', 10: 'Wind', 11: 'Flooding', 14: 'Broken down vehicle' };
+          const features = (payload.incidents || []).map((inc) => {
+            const p = inc.properties || {};
+            const g = inc.geometry || null;
+            if (!g || !g.coordinates) return null;
+            const pt = g.type === 'Point' ? g.coordinates : (Array.isArray(g.coordinates[0]) ? g.coordinates[0] : g.coordinates);
+            if (!Array.isArray(pt) || pt.length < 2) return null;
+            const cat = CAT[p.iconCategory] || 'Traffic incident';
+            const desc = (p.events || []).map((ev) => ev?.description).filter(Boolean).join('; ') || cat;
+            const closed = p.iconCategory === 8 || /closed/i.test(desc);
+            return {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [Number(pt[0]), Number(pt[1])] },
+              properties: {
+                name: `${closed ? 'ROAD CLOSED' : cat}${p.roadNumbers?.length ? ` (${p.roadNumbers.join(', ')})` : ''}`,
+                category: cat,
+                road_closed: closed,
+                description: desc,
+                from: p.from || 'Not reported',
+                to: p.to || 'Not reported',
+                delay_min: Number.isFinite(Number(p.delay)) ? Math.round(Number(p.delay) / 60) : null,
+                magnitude: p.magnitudeOfDelay ?? 0,
+                source: 'TomTom Traffic Incidents v5 (live)',
+              },
+            };
+          }).filter(Boolean);
+          const fc = { type: 'FeatureCollection', features };
+          memSet(incKey, { data: fc, at: nowInc });
+          sendJson(200, fc, { 'x-tomtom-cache': 'MISS' });
+          return;
+        }
+
         const m = urlPath.match(/^\/flow\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
         if (!m) {
           sendJson(404, { error: 'not_found' });
