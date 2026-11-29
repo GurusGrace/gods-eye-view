@@ -1578,15 +1578,36 @@ async function addAlprVector(def) {
       const srcId = 'alpr-' + country;
       map.addSource(srcId, { type: 'vector', tiles: tj.tiles, minzoom: tj.minzoom || 0, maxzoom: tj.maxzoom || 14 });
       const vlayer = tj.vector_layers?.[0]?.id || 'cameras';
-      map.addLayer({ id: def.id + '-' + country, type: 'symbol', source: srcId, 'source-layer': vlayer,
-        layout: pointIconLayout('alpr', POINT_ICON_SIZE) });
-      ids.push(def.id + '-' + country);
+      map.addLayer({
+        id: def.id + '-' + country + '-dots',
+        type: 'circle',
+        source: srcId,
+        'source-layer': vlayer,
+        maxzoom: 10,
+        paint: {
+          'circle-color': '#facc15',
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 2.5, 6, 4.5, 10, 6.5],
+          'circle-stroke-width': 1.2,
+          'circle-stroke-color': '#0f172a',
+          'circle-opacity': 0.92,
+        },
+      });
+      map.addLayer({
+        id: def.id + '-' + country,
+        type: 'symbol',
+        source: srcId,
+        'source-layer': vlayer,
+        minzoom: 9,
+        layout: { ...pointIconLayout('alpr', 0.42), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      });
+      ids.push(def.id + '-' + country + '-dots', def.id + '-' + country);
+      pickLayers.set(def.id + '-' + country + '-dots', def.id);
       pickLayers.set(def.id + '-' + country, def.id);
     } catch (e) { console.error('alpr', country, e.message); }
   }
   trackLayers(def, ids);
-  stats[def.id] = { features: 'vector tiles', enabled: true };
-  setCount(def, ids.length ? 'vector tiles' : 'unavailable');
+  stats[def.id] = { features: 'vector tiles (US & CA)', enabled: true };
+  setCount(def, ids.length ? 'US & CA live' : 'unavailable');
 }
 
 async function addCables(def) {
@@ -2033,12 +2054,42 @@ async function addTraffic(def) {
       paint: {
         'line-color': ['interpolate', ['linear'], ['coalesce', ['get', 'traffic_level'], 1],
           0.0, '#dc2626', 0.35, '#ef4444', 0.65, '#f59e0b', 0.85, '#84cc16', 1.0, '#22c55e'],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 12, 2.8, 16, 5.5],
-        'line-opacity': 0.9,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 12, 3.2, 16, 6.0],
+        'line-opacity': 0.88,
       },
     });
     ids.push(def.id + '-flow-lines');
     pickLayers.set(def.id + '-flow-lines', def.id);
+
+    /* Animated moving vehicle stream pulses flowing along live TomTom roads */
+    map.addLayer({
+      id: def.id + '-flow-vehicles',
+      type: 'line',
+      source: def.id + '-flow',
+      'source-layer': 'Traffic flow',
+      minzoom: 9,
+      paint: {
+        'line-color': '#fffbeb',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 13, 2.8, 16, 4.2],
+        'line-opacity': 0.92,
+        'line-dasharray': [0.35, 3.65],
+      },
+    });
+    ids.push(def.id + '-flow-vehicles');
+    const vehFrames = [
+      [0.35, 3.65],
+      [0, 0.8, 0.35, 2.85],
+      [0, 1.6, 0.35, 2.05],
+      [0, 2.4, 0.35, 1.25],
+      [0, 3.2, 0.35, 0.45],
+    ];
+    let vehStep = 0;
+    refreshTimers.set(def.id + ':veh', setInterval(() => {
+      if (document.hidden || gestureMoving || stats[def.id]?.enabled === false) return;
+      if (!map.getLayer(def.id + '-flow-vehicles')) return;
+      vehStep = (vehStep + 1) % vehFrames.length;
+      try { map.setPaintProperty(def.id + '-flow-vehicles', 'line-dasharray', vehFrames[vehStep]); } catch { /* ignore */ }
+    }, 115));
 
     if (!map.getSource(def.id + '-incidents')) {
       map.addSource(def.id + '-incidents', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
