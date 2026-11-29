@@ -139,7 +139,7 @@ const LIVE = [
   { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - OSM road classes (live flow needs TomTom key)', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: false },
   { id: 'live-cctv', cesium: 'cctv', group: 'ground', name: 'Street cameras - public CCTV (frame on click)', color: '#94a3b8', kind: 'cctv', live: true, feed: 'cctv', refreshSec: 600, on: false },
   { id: 'live-radio', cesium: 'radio', group: 'ground', name: 'Radio stations - live directory (play on click)', color: '#fda4af', kind: 'radio', live: true, feed: 'radio', refreshSec: 86400, on: false },
-  { id: 'live-alpr', cesium: 'alpr-cameras', group: 'ground', name: 'ALPR cameras - US & CA', color: '#facc15', kind: 'cctv', live: true, feed: 'alpr', on: false },
+  { id: 'live-alpr', cesium: 'alpr-cameras', group: 'ground', name: 'Licence plate readers (ALPR) - US & CA', color: '#facc15', kind: 'alpr', live: true, feed: 'alpr', on: false },
   { id: 'live-installations', cesium: 'military-installations', group: 'ground', name: 'Military installations - Overpass / mapped landuse', color: '#67e8f9', kind: 'install', live: true, feed: 'installations', refreshSec: 3600, on: false },
   { id: 'submarine-cables', cesium: 'telegeography-submarine-cables', group: 'ground', name: 'Submarine cables - TeleGeography', color: '#2dd4bf', kind: 'cables', live: true, on: false },
   { id: 'cable-landings', cesium: 'telegeography-submarine-cables', group: 'ground', name: 'Cable landing points', color: '#5eead4', kind: 'cables-points', live: true, on: false },
@@ -1579,7 +1579,7 @@ async function addAlprVector(def) {
       map.addSource(srcId, { type: 'vector', tiles: tj.tiles, minzoom: tj.minzoom || 0, maxzoom: tj.maxzoom || 14 });
       const vlayer = tj.vector_layers?.[0]?.id || 'cameras';
       map.addLayer({ id: def.id + '-' + country, type: 'symbol', source: srcId, 'source-layer': vlayer,
-        layout: pointIconLayout('cctv', 0.38) });
+        layout: pointIconLayout('alpr', POINT_ICON_SIZE) });
       ids.push(def.id + '-' + country);
       pickLayers.set(def.id + '-' + country, def.id);
     } catch (e) { console.error('alpr', country, e.message); }
@@ -3720,6 +3720,7 @@ const CAREGAP_PRESETS = [
   { key: 'smoke', label: '💨 Smoke/Fires', color: '#fb923c', layers: ['live-fires', 'live-perimeters', 'local-caregap-hazard', 'local-hospitals', 'local-overture-healthcare'] },
   { key: 'medevac', label: '🚁 Medevac/Air', color: '#eab308', layers: ['live-military', 'live-flights', 'nav-quality', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-hazard'] },
   { key: 'jamming', label: '📡 Jamming & Blackout', color: '#a855f7', layers: ['nav-quality', 'blackout-planes', 'live-flights', 'live-military', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-fac-netctx'] },
+  { key: 'cameras', label: '📷 CCTV & ALPR', color: '#facc15', layers: ['live-cctv', 'live-alpr', 'live-traffic', 'local-hospitals', 'local-overture-healthcare'] },
   { key: 'water', label: '≈ Dams/Water', color: '#06b6d4', layers: ['local-caregap-dam-downstream', 'local-dams'] },
   { key: 'network', label: '((•)) Network', color: '#3b82f6', layers: ['local-caregap-netctx', 'local-caregap-fac-netctx', 'local-datacenters'] },
   { key: 'gaps', label: '◆ Care Gaps', color: '#f97316', layers: ['local-caregap', 'local-caregap-pop', 'local-caregap-traveltime', 'local-caregap-ind-overture'] },
@@ -4504,10 +4505,8 @@ map.on('load', async () => {
   await registerGlyphs();
 
   /* Photorealistic 3D studio-rendered overrides (matching healthcare-building-realistic):
-   * north-facing commercial aeroplane, orbital launch rocket, cracked-earth earthquake,
-   * and surging-wave flood hazard. */
+   * orbital launch rocket, cracked-earth earthquake, and surging-wave flood hazard. */
   const REALISTIC_ART = {
-    aircraft: './maplibre/art/plane-realistic.png?v=20261129',
     launch: './maplibre/art/rocket-realistic.png?v=20261129',
     'hazard-quake': './maplibre/art/hazard-quake-realistic.png?v=20261129',
     'hazard-flood': './maplibre/art/hazard-flood-realistic.png?v=20261129',
@@ -4518,6 +4517,41 @@ map.on('load', async () => {
       if (map.hasImage(kind)) map.removeImage(kind);
       map.addImage(kind, img, { pixelRatio: iconPixelRatio(img) });
     } catch (e) { console.warn('realistic art override', kind, e.message); }
+  }));
+
+  /* Bilawal's exact God's Eye View nose-up aircraft silhouettes (src/data/aircraftIcons.js):
+   * crisp white airliner for commercial flights, amber fastjet for military ADS-B,
+   * plus a distinct amber-gold ALPR licence-plate reader badge. */
+  const svgSprite = (svgBody, fill = '#ffffff', stroke = 'rgba(0,0,0,0.45)') => new Promise((res, rej) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="-48 -48 96 96">${svgBody.replaceAll('__FILL__', fill).replaceAll('__STROKE__', stroke)}</svg>`;
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+  const BILAWAL_SVGS = {
+    aircraft: {
+      fill: '#ffffff',
+      stroke: 'rgba(0,0,0,0.45)',
+      body: `<path d="M0,-42 C 3.8,-40 4.6,-34 4.6,-26 L 4.6,-14 L 32,4 L 34,6 L 34,10 L 31.4,9.2 L 4.6,2.4 L 4.2,20 L 14,28 L 14,32 L 0,28.6 L -14,32 L -14,28 L -4.2,20 L -4.6,2.4 L -31.4,9.2 L -34,10 L -34,6 L -32,4 L -4.6,-14 L -4.6,-26 C -4.6,-34 -3.8,-40 0,-42 Z" fill="__FILL__" stroke="__STROKE__" stroke-width="1.8" stroke-linejoin="round"/><path d="M-15.5,-1.5 l3,7.6 4,-1.4 -1.5,-8.4 Z" fill="__FILL__"/><path d="M15.5,-1.5 l-3,7.6 -4,-1.4 1.5,-8.4 Z" fill="__FILL__"/><path d="M-1.6,33.5 L 1.6,33.5 L 1.6,40 L -1.6,40 Z" fill="__FILL__"/>`,
+    },
+    'aircraft-mil': {
+      fill: '#fbbf24',
+      stroke: 'rgba(0,0,0,0.55)',
+      body: `<path d="M0,-43 L 3.5,-30 C 4,-24 4.6,-16 5,-8 L 27,20 L 27,26 L 6,16 L 8,30 L 8,34 L 3,31 L 3,38 L 6.5,42 L 6.5,44 L 0,41.5 L -6.5,44 L -6.5,42 L -3,38 L -3,31 L -8,34 L -8,30 L -6,16 L -27,26 L -27,20 L -5,-8 C -4.6,-16 -4,-24 -3.5,-30 Z" fill="__FILL__" stroke="__STROKE__" stroke-width="1.8" stroke-linejoin="round"/>`,
+    },
+    alpr: {
+      fill: '#facc15',
+      stroke: '#0f172a',
+      body: `<rect x="-34" y="-20" width="68" height="40" rx="8" fill="#0f172a" stroke="__FILL__" stroke-width="4"/><rect x="-26" y="-11" width="52" height="22" rx="4" fill="__FILL__"/><text x="0" y="5" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="14" fill="#0f172a">ALPR</text>`,
+    },
+  };
+  await Promise.all(Object.entries(BILAWAL_SVGS).map(async ([kind, cfg]) => {
+    try {
+      const img = await svgSprite(cfg.body, cfg.fill, cfg.stroke);
+      if (map.hasImage(kind)) map.removeImage(kind);
+      map.addImage(kind, img, { pixelRatio: 1.5 });
+    } catch (e) { console.warn('bilawal svg override', kind, e.message); }
   }));
 
   try {
@@ -5727,14 +5761,52 @@ function showFacilityPanel(props, layerId, lat, lon) {
   if (typeof p.more === 'string' && p.more.trim()) extraBtns.push(fpLink(p.more.trim(), 'More info', '#ffc83d'));
   if (typeof p.report === 'string' && /^https?:\/\//i.test(p.report.trim())) extraBtns.push(fpLink(p.report.trim(), 'GDACS report', '#f97316'));
   if (typeof p.website === 'string' && /^https?:\/\//i.test(p.website.trim())) extraBtns.push(fpLink(p.website.trim(), 'Website', '#a78bfa'));
+  if (window.__fpCctvTimer) { clearInterval(window.__fpCctvTimer); window.__fpCctvTimer = null; }
+  const camId = (layerId === 'live-cctv' && p.camera_id) ? String(p.camera_id) : '';
+  const cctvFrameUrl = camId ? `/api/cctv/frame/${encodeURIComponent(camId)}` : '';
+  const cctvHtml = camId
+    ? `<div class="fp-cctv-box" style="margin:6px 0 8px;padding:6px;border-radius:8px;background:rgba(15,23,42,.88);border:1px solid rgba(56,189,248,.4)">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;font-size:10.5px;color:#bae6fd">
+          <b>📷 Live Street Camera Feed</b>
+          <span class="fp-cctv-st" style="color:#4ade80;font-weight:700">● LIVE (8s)</span>
+        </div>
+        <img class="fp-cctv-img" src="${fpE(cctvFrameUrl)}?t=${Date.now()}" alt="${fpE(title)}" style="width:100%;max-height:210px;object-fit:cover;border-radius:6px;background:#020617;display:block" />
+        <div class="fp-btns" style="margin-top:5px">
+          <button type="button" class="fp-cctv-ref" style="border-color:#38bdf8;background:rgba(56,189,248,.16)">🔄 Refresh now</button>
+          <button type="button" class="fp-cctv-pause" style="border-color:#94a3b8;background:rgba(148,163,184,.14)">⏸ Pause</button>
+          ${fpLink(cctvFrameUrl, 'Open full feed ↗', '#38bdf8')}
+        </div>
+      </div>`
+    : '';
   fpBody.innerHTML = `<h3>${fpE(title)}</h3>${fpLayerTipHtml(layerId, layerSubtitle, def?.name ? `${def.name} — map layer feature.` : '')}
     <div class="fp-hero"><div class="fp-hero-top"><span class="fp-badge ${fBadge[0]}">${fpE(fBadge[1])}</span><span style="color:#9fb8c6;font-size:10.5px">${fpE(fpKind(p) || def?.kind || 'Feature')}</span></div>
       <div class="fp-reason">${fpE(fReason)}</div></div>
+    ${cctvHtml}
     <ul>${fpLast.lines.map((t) => `<li${/^(Source|Record source|Dataset)/.test(t) ? ' class="src"' : ''}>${fpE(t)}</li>`).join('')}</ul>
     <div class="fp-btns">${fpLink(fpGDir(null, null, lat, lon), 'Drive here - Google Maps')}
     ${fpLink(`https://www.openstreetmap.org/directions?to=${fpLL(lat, lon)}`, 'OSM directions', '#38bdf8')}
     ${extraBtns.join('')}
     <button type="button" class="fp-sitrep" style="border-color:#2dd4bf;background:rgba(20,184,166,.16)">Copy SitRep</button></div>`;
+  if (camId) {
+    const imgEl = fpBody.querySelector('.fp-cctv-img');
+    const stEl = fpBody.querySelector('.fp-cctv-st');
+    const refBtn = fpBody.querySelector('.fp-cctv-ref');
+    const pauseBtn = fpBody.querySelector('.fp-cctv-pause');
+    let paused = false;
+    const reloadFrame = () => {
+      if (!imgEl || !imgEl.isConnected) { if (window.__fpCctvTimer) { clearInterval(window.__fpCctvTimer); window.__fpCctvTimer = null; } return; }
+      imgEl.src = `${cctvFrameUrl}?t=${Date.now()}`;
+    };
+    imgEl?.addEventListener('error', () => { if (stEl) { stEl.textContent = '⚠ Feed offline / unavailable'; stEl.style.color = '#fbbf24'; } });
+    imgEl?.addEventListener('load', () => { if (stEl && !paused) { stEl.textContent = '● LIVE (8s)'; stEl.style.color = '#4ade80'; } });
+    refBtn?.addEventListener('click', reloadFrame);
+    pauseBtn?.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+      if (stEl) { stEl.textContent = paused ? '⏸ Paused' : '● LIVE (8s)'; stEl.style.color = paused ? '#94a3b8' : '#4ade80'; }
+    });
+    window.__fpCctvTimer = setInterval(() => { if (!paused && !document.hidden) reloadFrame(); }, 8000);
+  }
   fpBody.append(fpLiveContextBlock(lat, lon));
   fpBody.append(fpHospitalBlock(lat, lon, { skipSelf: isHealth, fromLabel: isHealth ? 'this facility' : 'this location' }));
   fpWireSitrep();
