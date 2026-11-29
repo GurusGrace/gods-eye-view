@@ -3719,6 +3719,7 @@ const CAREGAP_PRESETS = [
   { key: 'hazard', label: '▲ Hazards', color: '#ef4444', layers: ['local-caregap-hazard', 'live-fires', 'live-perimeters', 'live-earthquakes', 'gdacs-alerts'] },
   { key: 'smoke', label: '💨 Smoke/Fires', color: '#fb923c', layers: ['live-fires', 'live-perimeters', 'local-caregap-hazard', 'local-hospitals', 'local-overture-healthcare'] },
   { key: 'medevac', label: '🚁 Medevac/Air', color: '#eab308', layers: ['live-military', 'live-flights', 'nav-quality', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-hazard'] },
+  { key: 'jamming', label: '📡 Jamming & Blackout', color: '#a855f7', layers: ['nav-quality', 'blackout-planes', 'live-flights', 'live-military', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-fac-netctx'] },
   { key: 'water', label: '≈ Dams/Water', color: '#06b6d4', layers: ['local-caregap-dam-downstream', 'local-dams'] },
   { key: 'network', label: '((•)) Network', color: '#3b82f6', layers: ['local-caregap-netctx', 'local-caregap-fac-netctx', 'local-datacenters'] },
   { key: 'gaps', label: '◆ Care Gaps', color: '#f97316', layers: ['local-caregap', 'local-caregap-pop', 'local-caregap-traveltime', 'local-caregap-ind-overture'] },
@@ -5494,8 +5495,9 @@ function fpLiveContextBlock(lat, lon, opts = {}) {
       const cond = sum.reported === 0
         ? 'No aircraft receiver coverage here right now — GPS condition unknown, not clear.'
         : pct >= 20
-          ? 'Possible GNSS interference — plan relief navigation with backups.'
+          ? '⚠ Possible GNSS jamming/conflict interference detected from overhead aircraft — ambulance, drone & relief teams near this site should use offline maps / backup navigation.'
           : 'No strong interference signature right now.';
+      if (pct !== null && pct >= 20) navEl.className = 'fp-airbridge fp-navq-row';
       const line = `GPS / GNSS quality (ADS-B NACp, ${nav.source || 'adsb.lol'}${nav.stale ? ', stale' : ''}): ${sum.samples} samples, ${sum.low}/${sum.reported} degraded${pct !== null ? ` (${pct}%)` : ''}, ${sum.cells} affected 0.5° cells. ${cond} Cause: Not verified.`;
       navEl.innerHTML = `GPS / GNSS quality (<abbr class="cg-tip" title="Automatic Dependent Surveillance-Broadcast Navigation Accuracy Category for Position — aircraft-reported GNSS precision (0 = lost)">ADS-B NACp</abbr>, ${fpE(nav.source || 'adsb.lol')}${nav.stale ? ', stale' : ''}): ${sum.samples} samples, ${sum.low}/${sum.reported} degraded${pct !== null ? ` (${pct}%)` : ''}, ${sum.cells} affected 0.5° cells. ${fpE(cond)} Cause: Not verified.`;
       if (fpLast) fpLast.lines.push(line);
