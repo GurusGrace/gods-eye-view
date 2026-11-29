@@ -1559,11 +1559,26 @@ async function addFeedPoints(def) {
       feedExtra) });
   ids.push(def.id + '-icons');
   if (def.feed !== 'wind') {
+    const isTransit = def.feed === 'transit';
+    const isCctv = def.feed === 'cctv';
+    const feedLabelMinZoom = isTransit ? MARKER_CUTOFF_ZOOM : isCctv ? 10.5 : 12.5;
     map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
-      ...(clusterThis ? { minzoom: 12.5, filter: unclusteredFilter } : { minzoom: 12.5 }),
-      layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
-        'text-offset': [0, 1], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
-      paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
+      ...(clusterThis ? { minzoom: feedLabelMinZoom, filter: unclusteredFilter } : { minzoom: feedLabelMinZoom }),
+      layout: {
+        'text-field': ['coalesce', ['get', 'name'], ''],
+        'text-size': isTransit ? 11.5 : 10,
+        'text-font': ['Noto Sans Regular'],
+        'text-offset': [0, 1.15],
+        'text-anchor': 'top',
+        'text-padding': isTransit ? 1 : 3,
+        'text-optional': !isTransit,
+        ...(isTransit ? { 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
+      },
+      paint: {
+        'text-color': isTransit ? '#86efac' : '#f4f8fb',
+        'text-halo-color': '#050a12',
+        'text-halo-width': isTransit ? 1.8 : 1.3,
+      } });
     ids.push(def.id + '-labels');
   }
   trackLayers(def, ids);
