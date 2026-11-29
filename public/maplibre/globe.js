@@ -10,6 +10,7 @@ import * as localFiles from './import.bundle.js?v=20261125-imp';
 import { createDawnLayer as createDawn } from './dawn.bundle.js?v=20261117-zoomfix';
 import { createGpuPointLayer } from './gpu-instanced-layer.js?v=20261127-gl2';
 import { createGpuIconEngine } from './gpu-icon-engine.js?v=20261127-icons';
+import { computeCarePotential, solveOptimalStagingPoint } from './caregap-physics.js?v=20261129-v3';
 
 const gpuThermalLayer = createGpuPointLayer('gev-gpu-thermal');
 gpuThermalLayer.setEnabled(false);
@@ -3788,11 +3789,12 @@ async function renderCaregapStats() {
   out.push(`<div class="cg-h">CareGap model <span class="cg-upd">read ${hhmm()} · re-read every ${SUMMARY_REFRESH_MIN} min</span></div>`);
   if (pop) {
     const pct = Number(pop.pct_pop_in_gap_plus_desert);
-    out.push(`<div>Population in gap + desert: <b>${Number.isFinite(pct) ? pct.toFixed(1) + '%' : nr}</b> of ${fmt(pop.total_pop)} (GHSL model estimate)</div>`);
+    out.push(`<div>Population in gap + desert: <b>${Number.isFinite(pct) ? pct.toFixed(1) + '%' : nr}</b> of ${fmt(pop.total_pop)} (<abbr class="cg-tip" title="Global Human Settlement Layer (EU Joint Research Centre) — gridded population density model">GHSL</abbr> model estimate)</div>`);
     out.push(`<div>Facilities in the access model: ${fmt(pop.facilities)}</div>`);
   } else out.push(`<div>Population access model: ${nr}</div>`);
   const med = Number(tt?.motor_min?.median_pop_weighted);
-  out.push(`<div>Pop-weighted median motor travel to care: ${Number.isFinite(med) ? Math.round(med) + ' min (MAP model estimate)' : nr}</div>`);
+  out.push(`<div>Pop-weighted median motor travel to care: ${Number.isFinite(med) ? Math.round(med) + ' min (<abbr class="cg-tip" title="Malaria Atlas Project — global motorised travel-time friction surface model">MAP</abbr> model estimate)' : nr}</div>`);
+  out.push(`<div class="cg-sub">Network resilience context uses <abbr class="cg-tip" title="PeeringDB — global database of Internet Exchange Points (IXPs) and network interconnection facilities">PeeringDB</abbr> IXP &amp; infrastructure records.</div>`);
   if (ov) out.push(`<div>Overture health POIs: ${fmt(ov.total_rows)} rows, ${fmt(ov.countries)} countries (overview shows ${fmt(ov.overview_points)})</div>`);
   else out.push(`<div>Overture health POIs: ${nr}</div>`);
   if (hz) {
@@ -3962,19 +3964,28 @@ function renderTriageTray(hz) {
   tourBtn.type = 'button';
   tourBtn.className = 'cg-triage-tour';
   tourBtn.textContent = '▶ Auto-Tour';
-  searchRow.append(searchInput, tourBtn);
+  const stageBtn = document.createElement('button');
+  stageBtn.type = 'button';
+  stageBtn.className = 'cg-triage-stage';
+  stageBtn.textContent = '⚡ Optimal Relief / Helipad Staging';
+  searchRow.append(searchInput, tourBtn, stageBtn);
 
   const tabBar = document.createElement('div');
   tabBar.className = 'cg-triage-tabs';
   const listEl = document.createElement('div');
 
-  function drawList() {
-    listEl.replaceChildren();
+  function getVisibleItems() {
     const grp = tabs.find((t) => t.key === activeTab) || tabs[0];
     const items = (grp.items || []).filter((it) => {
       if (!searchQuery) return true;
       return `${it.name} ${it.iso2} ${it.hazard} ${it.event || ''}`.toLowerCase().includes(searchQuery);
     });
+    return { grp, items };
+  }
+
+  function drawList() {
+    listEl.replaceChildren();
+    const { grp, items } = getVisibleItems();
     if (!items.length) {
       listEl.innerHTML = '<div class="cg-note">No matching triage corridors in this feed.</div>';
       return;
@@ -4083,6 +4094,84 @@ function renderTriageTray(hz) {
     };
     step();
     triageTourTimer = setInterval(step, 9000);
+  });
+
+  stageBtn.addEventListener('click', () => {
+    const { items } = getVisibleItems();
+    const pts = items
+      .filter((it) => Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lon)))
+      .map((it) => ({
+        lat: Number(it.lat),
+        lon: Number(it.lon),
+        weight: Math.max(0.1, (Number(it.severity) || 0.5) * Math.max(1, Number(it.altFacilityKm) || 1)),
+        name: it.name,
+      }));
+    const opt = solveOptimalStagingPoint(pts);
+    if (!opt) {
+      say('No triage corridors available to compute optimal staging.');
+      return;
+    }
+    const fc = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [opt.lon, opt.lat] },
+          properties: {
+            kind: 'staging',
+            name: 'Optimal Relief / Helipad Staging',
+            avgWeightedKm: Number(opt.avgWeightedKm.toFixed(1)),
+            maxDistKm: Number(opt.maxDistKm.toFixed(1)),
+            servedCount: opt.servedCount,
+          },
+        },
+        ...pts.map((p) => ({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: [[opt.lon, opt.lat], [p.lon, p.lat]] },
+          properties: { target: p.name },
+        })),
+      ],
+    };
+    const src = map.getSource('caregap-optimal-staging');
+    if (src) {
+      src.setData(fc);
+    } else {
+      map.addSource('caregap-optimal-staging', { type: 'geojson', data: fc });
+      map.addLayer({
+        id: 'caregap-optimal-staging-rays',
+        type: 'line',
+        source: 'caregap-optimal-staging',
+        filter: ['==', ['geometry-type'], 'LineString'],
+        paint: { 'line-color': '#fbbf24', 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': 0.85 },
+      });
+      map.addLayer({
+        id: 'caregap-optimal-staging-glow',
+        type: 'circle',
+        source: 'caregap-optimal-staging',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 18, 'circle-color': '#fbbf24', 'circle-opacity': 0.28, 'circle-blur': 0.6 },
+      });
+      map.addLayer({
+        id: 'caregap-optimal-staging-pt',
+        type: 'circle',
+        source: 'caregap-optimal-staging',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 7, 'circle-color': '#fef08a', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#f59e0b' },
+      });
+    }
+    map.flyTo({ center: [opt.lon, opt.lat], zoom: 7, pitch: 35, duration: 2200, essential: true });
+    showBriefingPanel({
+      rank: 'OPT',
+      name: 'Optimal Relief / Helipad Staging',
+      iso2: `${opt.servedCount} sites`,
+      lat: opt.lat,
+      lon: opt.lon,
+      hazard: 'medevac-airbridge',
+      severity: 0.9,
+      catchmentPop: `${opt.servedCount} triage corridors`,
+      altFacilityKm: opt.avgWeightedKm,
+      event: `Fermat-Weber geometric median (${opt.iterations} iters) · avg weighted ${opt.avgWeightedKm.toFixed(1)} km · max ${opt.maxDistKm.toFixed(1)} km · Model staging coordinate only — terrain, road access & landing safety Not verified`,
+    });
   });
 
   tray.append(searchRow, tabBar, listEl);
@@ -4999,6 +5088,7 @@ color:#e8f0f6;font:12px/1.48 system-ui,-apple-system,sans-serif;font-variant-num
 #fire-panel li.sat{background:rgba(99,102,241,.12);border-left:3px solid #818cf8;color:#e0e7ff}
 #fire-panel li.src{background:rgba(16,185,129,.10);border-left:3px solid #10b981;color:#d1fae5}
 #fire-panel li.hos{background:rgba(56,189,248,.09);border-left:3px solid #38bdf8;color:#e0f2fe}
+#fire-panel li.fp-physics{background:rgba(56,189,248,.11);border-left:3px solid #38bdf8;color:#e0f2fe}
 #fire-panel .fp-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 #fire-panel .fp-btns a,#fire-panel .fp-btns button{font:600 11px/1.2 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:7px;border:1px solid rgba(52,211,153,.55);background:rgba(16,185,129,.14);color:#ecfdf5;text-decoration:none;cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .12s ease}
 #fire-panel .fp-btns a:hover,#fire-panel .fp-btns button:hover{background:rgba(16,185,129,.26);border-color:#6ee7b7;transform:translateY(-1px)}
@@ -5197,16 +5287,28 @@ function fpLiveContextBlock(lat, lon, opts = {}) {
   fpLiveAbort = ac;
   const wrap = document.createElement('div');
   wrap.className = 'fp-live-ctx';
+  const nearList = fpNearest(lat, lon, { skipSelf: fpLast?.kind === 'facility', limit: 8 });
+  const phys = computeCarePotential(lat, lon, nearList.map((h) => ({ km: h.d, exposure: 0 })));
+  const spofTag = phys.singlePointOfFailure ? ' · <span style="color:#fda4af">⚠ Single-Point-of-Failure</span>' : '';
+  const airTag = phys.phase === 'AIRBRIDGE_CRITICAL' ? '🚁 AIRBRIDGE PHASE TRANSITION' : 'Ground-viable';
+  const unosatUrl = 'https://unosat.org/products/';
+  const oamUrl = `https://map.openaerialmap.org/#/${Number(lon).toFixed(4)},${Number(lat).toFixed(4)},12`;
+  const rwUrl = 'https://reliefweb.int/disasters';
+
   wrap.innerHTML = `<div class="fp-sec">Live air, smoke, GPS &amp; medevac context</div>
     <ul class="fp-ctx-list">
-      <li class="why fp-smoke-row">Smoke / aerosol plume: checking Open-Meteo / CAMS…</li>
+      <li class="fp-physics"><b>Care Physics &amp; Resilience:</b> Golden-Hour Potential Φ = ${phys.phi.toFixed(2)} · Redundancy Entropy H = ${phys.entropy.toFixed(2)}${spofTag} · Airbridge Criticality Λ = ${phys.lambdaAir.toFixed(2)} (${airTag})<br><span style="color:#96b4c4;font-size:10.5px">(Mathematical proximity model — facility open status &amp; landing safety Not verified)</span></li>
+      <li class="why fp-smoke-row">Smoke / aerosol plume: checking Open-Meteo / <abbr class="cg-tip" title="Copernicus Atmosphere Monitoring Service — European aerosol, PM2.5, and smoke plume forecast">CAMS</abbr>…</li>
       <li class="sat fp-medevac-row">Air / medevac context (120 NM): checking weather &amp; ADS-B…</li>
-      <li class="sat fp-navq-row">GPS / GNSS navigation quality (ADS-B NACp): checking 250 NM…</li>
+      <li class="sat fp-navq-row">GPS / GNSS navigation quality (<abbr class="cg-tip" title="Automatic Dependent Surveillance-Broadcast Navigation Accuracy Category for Position — aircraft-reported GNSS precision (0 = lost)">ADS-B NACp</abbr>): checking 250 NM…</li>
       <li class="src fp-pulse-row">Space weather &amp; Global Disaster Pulse: checking NOAA / EONET / UN OCHA…</li>
     </ul>
     <div class="fp-btns">
       <button type="button" class="fp-n2yo-btn" style="border-color:#ffd166;background:rgba(255,209,102,.12)">Check overhead satellites (N2YO)</button>
       <button type="button" class="fp-scenes-btn" style="border-color:#a855f7;background:rgba(168,85,247,.16)">Check Sentinel-2 &amp; Planet scenes</button>
+      ${fpLink(unosatUrl, 'UNOSAT', '#38bdf8')}
+      ${fpLink(oamUrl, 'OpenAerialMap', '#fbbf24')}
+      ${fpLink(rwUrl, 'ReliefWeb', '#f97316')}
     </div>
     <div class="fp-note fp-n2yo-res"></div>
     <div class="fp-note fp-scenes-res"></div>`;
@@ -5221,7 +5323,7 @@ function fpLiveContextBlock(lat, lon, opts = {}) {
   const scRes = wrap.querySelector('.fp-scenes-res');
   const q = `lat=${encodeURIComponent(lat.toFixed(4))}&lon=${encodeURIComponent(lon.toFixed(4))}`;
 
-  const near = fpNearest(lat, lon, { skipSelf: fpLast?.kind === 'facility', limit: 1 })[0];
+  const near = nearList[0];
   const nearKm = near ? Number(near.d ?? near.km) : null;
   const altKm = Number.isFinite(Number(opts.altFacilityKm)) ? Number(opts.altFacilityKm) : null;
   const isAirbridge = Boolean(opts.isAirbridge) || (altKm !== null && altKm >= 20) || !near || (nearKm !== null && nearKm >= 20);
@@ -5261,7 +5363,7 @@ function fpLiveContextBlock(lat, lon, opts = {}) {
       if (s.aerosolOpticalDepth != null) parts.push(`AOD ${s.aerosolOpticalDepth}`);
       if (s.usAqi != null) parts.push(`US AQI ${s.usAqi}`);
       const line = `Smoke / aerosol plume (CAMS/Open-Meteo): ${parts.join(' · ')}`;
-      smokeEl.textContent = line;
+      smokeEl.innerHTML = `Smoke / aerosol plume (<abbr class="cg-tip" title="Copernicus Atmosphere Monitoring Service — European aerosol, PM2.5, and smoke plume forecast">CAMS</abbr>/Open-Meteo): ${fpE(parts.join(' · '))}`;
       if (fpLast) fpLast.lines.push(line);
     })
     .catch(() => { if (!ac.signal.aborted) smokeEl.textContent = 'Smoke / aerosol plume: Not reported'; });
@@ -5309,7 +5411,7 @@ function fpLiveContextBlock(lat, lon, opts = {}) {
     .then((nav) => {
       if (ac.signal.aborted) return;
       if (!nav || !Array.isArray(nav.features)) {
-        navEl.textContent = 'GPS / GNSS navigation quality (ADS-B NACp): Not reported';
+        navEl.innerHTML = 'GPS / GNSS navigation quality (<abbr class="cg-tip" title="Automatic Dependent Surveillance-Broadcast Navigation Accuracy Category for Position — aircraft-reported GNSS precision (0 = lost)">ADS-B NACp</abbr>): Not reported';
         return;
       }
       const sum = nav.features.reduce((acc, ft) => {
@@ -5327,10 +5429,10 @@ function fpLiveContextBlock(lat, lon, opts = {}) {
           ? 'Possible GNSS interference — plan relief navigation with backups.'
           : 'No strong interference signature right now.';
       const line = `GPS / GNSS quality (ADS-B NACp, ${nav.source || 'adsb.lol'}${nav.stale ? ', stale' : ''}): ${sum.samples} samples, ${sum.low}/${sum.reported} degraded${pct !== null ? ` (${pct}%)` : ''}, ${sum.cells} affected 0.5° cells. ${cond} Cause: Not verified.`;
-      navEl.textContent = line;
+      navEl.innerHTML = `GPS / GNSS quality (<abbr class="cg-tip" title="Automatic Dependent Surveillance-Broadcast Navigation Accuracy Category for Position — aircraft-reported GNSS precision (0 = lost)">ADS-B NACp</abbr>, ${fpE(nav.source || 'adsb.lol')}${nav.stale ? ', stale' : ''}): ${sum.samples} samples, ${sum.low}/${sum.reported} degraded${pct !== null ? ` (${pct}%)` : ''}, ${sum.cells} affected 0.5° cells. ${fpE(cond)} Cause: Not verified.`;
       if (fpLast) fpLast.lines.push(line);
     })
-    .catch(() => { if (!ac.signal.aborted) navEl.textContent = 'GPS / GNSS navigation quality (ADS-B NACp): Not reported'; });
+    .catch(() => { if (!ac.signal.aborted) navEl.innerHTML = 'GPS / GNSS navigation quality (<abbr class="cg-tip" title="Automatic Dependent Surveillance-Broadcast Navigation Accuracy Category for Position — aircraft-reported GNSS precision (0 = lost)">ADS-B NACp</abbr>): Not reported'; });
 
   fetch(`/api/humanitarian/global-pulse?${q}`, { signal: ac.signal })
     .then((r) => (r.ok ? r.json() : null))
