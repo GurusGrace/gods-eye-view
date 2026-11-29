@@ -2983,6 +2983,8 @@ async function loadLiveLayer(def) {
     if (def.feed === 'flights') {
       const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: POINT_ICON_SIZE, rotate: true, labels: false });
       trackLayers(def, ids);
+      let liveFlightBase = [];
+      let liveFlightAt = 0;
       const poll = async () => {
         try {
           const r = await fetch('/api/flights');
@@ -2993,6 +2995,8 @@ async function loadLiveLayer(def) {
             .map((row) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [row[5], row[6]] },
               properties: { name: String(row[1] || row[0] || '').trim(), _icon: 'aircraft', rotate: Number.isFinite(row[10]) ? row[10] : 0,
                 origin_country: row[2] || '', altitude_m: row[7] ?? '', velocity_ms: row[9] ?? '', icao24: row[0] || '' } }));
+          liveFlightBase = features;
+          liveFlightAt = Date.now();
           map.getSource('live-flights')?.setData({ type: 'FeatureCollection', features });
           stats['live-flights'] = { features: features.length, enabled: stats['live-flights']?.enabled !== false };
           setCount(def, features.length);
@@ -3003,6 +3007,27 @@ async function loadLiveLayer(def) {
       };
       poll();
       refreshTimers.set(def.id, setInterval(() => { if (stats[def.id]?.enabled !== false) poll(); }, (def.refreshSec || 45) * 1000));
+      /* Smooth dead-reckoning flight animation between 45 s OpenSky polls:
+       * advances each airborne jet along its live heading and velocity. */
+      const animTimer = setInterval(() => {
+        if (document.hidden || gestureMoving || stats['live-flights']?.enabled === false || !liveFlightBase.length) return;
+        const dt = Math.min(60, (Date.now() - liveFlightAt) / 1000);
+        if (dt <= 0.5) return;
+        const moved = liveFlightBase.map((f) => {
+          const v = Number(f.properties.velocity_ms);
+          if (!Number.isFinite(v) || v < 10) return f;
+          const [lon0, lat0] = f.geometry.coordinates;
+          const rad = (Number(f.properties.rotate) || 0) * (Math.PI / 180);
+          const dist = v * dt;
+          const lat = Math.max(-85, Math.min(85, lat0 + (dist * Math.cos(rad)) / 111320));
+          const cosLat = Math.max(0.15, Math.cos(lat0 * Math.PI / 180));
+          let lon = lon0 + (dist * Math.sin(rad)) / (111320 * cosLat);
+          if (lon > 180) lon -= 360; else if (lon < -180) lon += 360;
+          return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: f.properties };
+        });
+        map.getSource('live-flights')?.setData({ type: 'FeatureCollection', features: moved });
+      }, 2000);
+      refreshTimers.set(def.id + ':anim', animTimer);
       loaded.set(def.id, true);
       return;
     }
@@ -4319,6 +4344,23 @@ map.on('load', async () => {
     if (item) map.addImage(item.kind, item.img, { pixelRatio: iconPixelRatio(item.img) });
   }
   await registerGlyphs();
+
+  /* Photorealistic 3D studio-rendered overrides (matching healthcare-building-realistic):
+   * north-facing commercial aeroplane, orbital launch rocket, cracked-earth earthquake,
+   * and surging-wave flood hazard. */
+  const REALISTIC_ART = {
+    aircraft: './maplibre/art/plane-realistic.png?v=20261129',
+    launch: './maplibre/art/rocket-realistic.png?v=20261129',
+    'hazard-quake': './maplibre/art/hazard-quake-realistic.png?v=20261129',
+    'hazard-flood': './maplibre/art/hazard-flood-realistic.png?v=20261129',
+  };
+  await Promise.all(Object.entries(REALISTIC_ART).map(async ([kind, url]) => {
+    try {
+      const img = await sprite(url);
+      if (map.hasImage(kind)) map.removeImage(kind);
+      map.addImage(kind, img, { pixelRatio: iconPixelRatio(img) });
+    } catch (e) { console.warn('realistic art override', kind, e.message); }
+  }));
 
   try {
     if (!map.getLayer('gev-gpu-thermal')) {
