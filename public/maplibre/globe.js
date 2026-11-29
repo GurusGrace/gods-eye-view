@@ -134,7 +134,7 @@ const LIVE = [
   { id: 'live-orbits', cesium: 'satellites', group: 'air', name: 'Satellite orbits - stations + GNSS ground tracks', color: '#c7d2fe', kind: 'lines', live: true, feed: 'orbits', refreshSec: 600, on: false },
   { id: 'live-disaster-eo', group: 'air', name: 'Disaster EO satellites - ground footprints (curated)', color: '#7dd3fc', kind: 'satellite', live: true, feed: 'disasterEo', refreshSec: 7200, on: false },
   { id: 'live-launches', cesium: 'rocket-launches', group: 'air', name: 'Rocket launches - Space Devs', color: '#c084fc', kind: 'launch', live: true, feed: 'launches', refreshSec: 21600, on: false },
-  { id: 'live-transit', cesium: 'transit', group: 'ground', name: 'Transit vehicles - GTFS-rt feeds', color: '#34d399', kind: 'transit', live: true, feed: 'transit', refreshSec: 60, on: false },
+  { id: 'live-transit', cesium: 'transit', group: 'ground', name: 'Transit vehicles - GTFS-rt live vehicle numbers', color: '#34d399', kind: 'transit', live: true, feed: 'transit', refreshSec: 15, on: false },
   { id: 'live-bikeshare', cesium: 'bikeshare', group: 'ground', name: 'Bikeshare stations - GBFS', color: '#a3e635', kind: 'bike', live: true, feed: 'bikeshare', refreshSec: 300, on: false },
   { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - OSM road classes (live flow needs TomTom key)', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: false },
   { id: 'live-cctv', cesium: 'cctv', group: 'ground', name: 'Street cameras - public CCTV (frame on click)', color: '#94a3b8', kind: 'cctv', live: true, feed: 'cctv', refreshSec: 600, on: false },
@@ -1657,11 +1657,12 @@ function clusteredPoints(def, srcId, fcObj, { radius = CLUSTER_RADIUS, iconSize 
     layout: pointIconLayout(['coalesce', ['get', '_icon'], def.kind], size, extra) });
   ids.push(def.id + '-icons');
   if (labels) {
+    const labelMinZoom = (def.id === 'live-transit' || def.id === 'live-flights' || def.id === 'live-military' || def.id === 'live-cctv') ? MARKER_CUTOFF_ZOOM : 12.5;
     map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
-      minzoom: 12.5, filter: unclusteredFilter,
-      layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10, 'text-font': ['Noto Sans Regular'],
-        'text-offset': [0, 1], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
-      paint: { 'text-color': '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.3 } });
+      minzoom: labelMinZoom, filter: unclusteredFilter,
+      layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 10.5, 'text-font': ['Noto Sans Regular'],
+        'text-offset': [0, 1.15], 'text-anchor': 'top', 'text-padding': 3, 'text-optional': true },
+      paint: { 'text-color': def.id === 'live-transit' ? '#86efac' : '#f4f8fb', 'text-halo-color': '#0b1420', 'text-halo-width': 1.5 } });
     ids.push(def.id + '-labels');
   }
   return ids;
@@ -3101,7 +3102,7 @@ async function loadLiveLayer(def) {
       return;
     }
     if (def.feed === 'flights') {
-      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: POINT_ICON_SIZE, rotate: true, labels: false });
+      const ids = clusteredPoints(def, 'live-flights', { type: 'FeatureCollection', features: [] }, { radius: 34, iconSize: POINT_ICON_SIZE, rotate: true, labels: true });
       trackLayers(def, ids);
       let liveFlightBase = [];
       let liveFlightAt = 0;
@@ -3771,7 +3772,7 @@ const CAREGAP_PRESETS = [
   { key: 'smoke', label: '💨 Smoke/Fires', color: '#fb923c', layers: ['live-fires', 'live-perimeters', 'local-caregap-hazard', 'local-hospitals', 'local-overture-healthcare'] },
   { key: 'medevac', label: '🚁 Medevac/Air', color: '#eab308', layers: ['live-military', 'live-flights', 'nav-quality', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-hazard'] },
   { key: 'jamming', label: '📡 Jamming & Blackout', color: '#a855f7', layers: ['nav-quality', 'blackout-planes', 'live-flights', 'live-military', 'local-hospitals', 'local-overture-healthcare', 'local-caregap-fac-netctx'] },
-  { key: 'cameras', label: '📷 CCTV & ALPR', color: '#facc15', layers: ['live-cctv', 'live-alpr', 'live-traffic', 'local-hospitals', 'local-overture-healthcare'] },
+  { key: 'cameras', label: '📷 CCTV, ALPR & Transit', color: '#facc15', layers: ['live-cctv', 'live-alpr', 'live-transit', 'live-traffic', 'local-hospitals', 'local-overture-healthcare'] },
   { key: 'water', label: '≈ Dams/Water', color: '#06b6d4', layers: ['local-caregap-dam-downstream', 'local-dams'] },
   { key: 'network', label: '((•)) Network', color: '#3b82f6', layers: ['local-caregap-netctx', 'local-caregap-fac-netctx', 'local-datacenters'] },
   { key: 'gaps', label: '◆ Care Gaps', color: '#f97316', layers: ['local-caregap', 'local-caregap-pop', 'local-caregap-traveltime', 'local-caregap-ind-overture'] },
