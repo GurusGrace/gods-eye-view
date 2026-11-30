@@ -146,27 +146,102 @@ export async function radio() {
   return { features: fc(features), raw: rows.length };
 }
 
-export async function transit() {
-  const feeds = (await api('/api/transit/feeds', { signal: AbortSignal.timeout(6000) })).feeds || [];
-  const features = [];
-  let raw = 0;
+let cachedTransitCatalog = null;
+let transitCatalogAt = 0;
+const transitByFeed = new Map(); // feedId -> { at: number, features: Feature[] }
+let transitRoundRobin = 0;
+
+function haversineKmFeed(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+export function transitNeedsViewportFetch(lat, lon) {
+  if (!Array.isArray(cachedTransitCatalog) || !cachedTransitCatalog.length) return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const now = Date.now();
+  for (const feed of cachedTransitCatalog) {
+    const c = feed?.center;
+    if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+    const km = haversineKmFeed(lat, lon, c.lat, c.lon);
+    if (km <= (Number(feed.loadRadiusKm) || 150) + 280) {
+      const prev = transitByFeed.get(feed.id);
+      if (!prev || now - prev.at > 14000) return true;
+    }
+  }
+  return false;
+}
+
+const FLAGSHIP_TRANSIT_IDS = [
+  'mbta', 'capmetro-austin', 'ttc-toronto', 'ovapi-nl', 'hsl-helsinki',
+  'entur-norway', 'roma-mobilita', 'smtr-rio-onibus', 'pid-praha',
+  'ztm-warszawa', 'translink-seq', 'sendai-city-bus', 'marta-atlanta', 'rtd-denver',
+];
+
+export async function transit(viewCtx = {}) {
+  const now = Date.now();
+  if (!cachedTransitCatalog || now - transitCatalogAt > 300000) {
+    cachedTransitCatalog = (await api('/api/transit/feeds', { signal: AbortSignal.timeout(6000) })).feeds || [];
+    transitCatalogAt = now;
+  }
+  const feeds = cachedTransitCatalog;
+  const vLat = Number(viewCtx?.lat);
+  const vLon = Number(viewCtx?.lon);
+  const hasCenter = Number.isFinite(vLat) && Number.isFinite(vLon);
+
+  const chosen = [];
+  const chosenIds = new Set();
+  if (hasCenter) {
+    const near = feeds
+      .filter((f) => f?.center && Number.isFinite(f.center.lat) && Number.isFinite(f.center.lon))
+      .map((f) => ({ f, km: haversineKmFeed(vLat, vLon, f.center.lat, f.center.lon) }))
+      .filter(({ f, km }) => km <= (Number(f.loadRadiusKm) || 150) + 550)
+      .sort((a, b) => a.km - b.km);
+    for (const { f } of near) {
+      if (chosen.length >= 6) break;
+      chosen.push(f);
+      chosenIds.add(f.id);
+    }
+  }
+
+  const byId = new Map(feeds.map((f) => [f.id, f]));
+  for (let k = 0; k < FLAGSHIP_TRANSIT_IDS.length && chosen.length < 6; k++) {
+    const fid = FLAGSHIP_TRANSIT_IDS[(transitRoundRobin + k) % FLAGSHIP_TRANSIT_IDS.length];
+    const f = byId.get(fid);
+    if (!f || chosenIds.has(f.id)) continue;
+    const prev = transitByFeed.get(f.id);
+    if (prev && now - prev.at < 22000) continue;
+    chosen.push(f);
+    chosenIds.add(f.id);
+  }
+  transitRoundRobin = (transitRoundRobin + 3) % Math.max(1, FLAGSHIP_TRANSIT_IDS.length);
+
+  if (!chosen.length && feeds.length) {
+    for (const f of feeds.slice(0, 6)) chosen.push(f);
+  }
+
   const settled = await Promise.allSettled(
-    feeds.map((feed) =>
+    chosen.map((feed) =>
       api(`/api/transit/vehicles/${encodeURIComponent(feed.id)}`, { signal: AbortSignal.timeout(6500) })
         .then((d) => ({ feed, vehicles: d.vehicles || [] })),
     ),
   );
+  const fetchedAt = Date.now();
   for (const res of settled) {
     if (res.status !== 'fulfilled') continue;
     const { feed, vehicles } = res.value;
+    const feedFeats = [];
     for (const v of vehicles) {
       if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon)) continue;
-      raw++;
-      const route = String(v.routeId || '').trim();
+      const route = String(v.routeLabel || v.routeId || '').trim();
       const lbl = String(v.label || '').trim();
       const badge = (route && !/^shuttle-generic$/i.test(route) ? route : (lbl || route || String(v.id || ''))).slice(0, 14);
-      features.push(point([v.lon, v.lat], {
-        name: `${feed.name} ${v.label || v.routeId || v.id}`,
+      feedFeats.push(point([v.lon, v.lat], {
+        name: `${feed.name} ${v.label || route || v.id}`,
         _icon: 'transit',
         id: v.id,
         feedId: feed.id,
@@ -181,8 +256,19 @@ export async function transit() {
         detail: `${feed.region || feed.name} · ${v.status || ''}`,
       }));
     }
+    transitByFeed.set(feed.id, { at: fetchedAt, features: feedFeats });
   }
-  return { features: fc(features), raw, feeds: feeds.length };
+
+  // Prune stale feeds (> 3.5 min) and merge active vehicles across all cached cities
+  const features = [];
+  for (const [fid, entry] of transitByFeed.entries()) {
+    if (fetchedAt - entry.at > 210000) {
+      transitByFeed.delete(fid);
+      continue;
+    }
+    for (const feat of entry.features) features.push(feat);
+  }
+  return { features: fc(features), raw: features.length, feeds: feeds.length };
 }
 
 export async function bikeshare() {

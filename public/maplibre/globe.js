@@ -5,7 +5,7 @@ try {
   }
 } catch { /* optional */ }
 import { initPhotoreal } from './photoreal.bundle.js?v=20261127-lockstep';
-import * as feeds from './feeds.bundle.js?v=20261130-v40';
+import * as feeds from './feeds.bundle.js?v=20261130-v43';
 import * as localFiles from './import.bundle.js?v=20261125-imp';
 import { createDawnLayer as createDawn } from './dawn.bundle.js?v=20261117-zoomfix';
 import { createGpuPointLayer } from './gpu-instanced-layer.js?v=20261127-gl2';
@@ -134,12 +134,12 @@ const LIVE = [
   { id: 'live-orbits', cesium: 'satellites', group: 'air', name: 'Satellite orbits - stations + GNSS ground tracks', color: '#c7d2fe', kind: 'lines', live: true, feed: 'orbits', refreshSec: 600, on: false },
   { id: 'live-disaster-eo', group: 'air', name: 'Disaster EO satellites - ground footprints (curated)', color: '#7dd3fc', kind: 'satellite', live: true, feed: 'disasterEo', refreshSec: 7200, on: false },
   { id: 'live-launches', cesium: 'rocket-launches', group: 'air', name: 'Rocket launches - Space Devs', color: '#c084fc', kind: 'launch', live: true, feed: 'launches', refreshSec: 21600, on: false },
-  { id: 'live-transit', cesium: 'transit', group: 'ground', name: 'Transit vehicles - GTFS-rt live vehicle numbers', color: '#34d399', kind: 'transit', live: true, feed: 'transit', refreshSec: 15, on: false },
+  { id: 'live-transit', cesium: 'transit', group: 'ground', name: 'Transit vehicles - GTFS-rt live vehicle numbers (53 cities)', color: '#34d399', kind: 'transit', live: true, feed: 'transit', refreshSec: 15, on: true },
   { id: 'live-bikeshare', cesium: 'bikeshare', group: 'ground', name: 'Bikeshare stations - GBFS', color: '#a3e635', kind: 'bike', live: true, feed: 'bikeshare', refreshSec: 300, on: false },
-  { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - live TomTom flow, cars & road closures', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: false },
-  { id: 'live-cctv', cesium: 'cctv', group: 'ground', name: 'Street cameras - public CCTV (frame on click)', color: '#38bdf8', kind: 'cctv', live: true, feed: 'cctv', refreshSec: 600, on: false },
+  { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - live TomTom flow, cars & road closures', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: true },
+  { id: 'live-cctv', cesium: 'cctv', group: 'ground', name: 'Street cameras - public CCTV (live map feeds & click)', color: '#38bdf8', kind: 'cctv', live: true, feed: 'cctv', refreshSec: 600, on: true },
   { id: 'live-radio', cesium: 'radio', group: 'ground', name: 'Radio stations - live directory (play on click)', color: '#fda4af', kind: 'radio', live: true, feed: 'radio', refreshSec: 86400, on: false },
-  { id: 'live-alpr', cesium: 'alpr-cameras', group: 'ground', name: 'Licence plate readers (ALPR) - US & CA', color: '#facc15', kind: 'alpr', live: true, feed: 'alpr', on: false },
+  { id: 'live-alpr', cesium: 'alpr-cameras', group: 'ground', name: 'Licence plate readers (ALPR) - US & CA', color: '#facc15', kind: 'alpr', live: true, feed: 'alpr', on: true },
   { id: 'live-installations', cesium: 'military-installations', group: 'ground', name: 'Military installations - Overpass / mapped landuse', color: '#67e8f9', kind: 'install', live: true, feed: 'installations', refreshSec: 3600, on: false },
   { id: 'submarine-cables', cesium: 'telegeography-submarine-cables', group: 'ground', name: 'Submarine cables - TeleGeography', color: '#2dd4bf', kind: 'cables', live: true, on: false },
   { id: 'cable-landings', cesium: 'telegeography-submarine-cables', group: 'ground', name: 'Cable landing points', color: '#5eead4', kind: 'cables-points', live: true, on: false },
@@ -1602,11 +1602,283 @@ function installCctvHoverPreview(layerId) {
   map.on('click', hide);
 }
 
+/* ------------------------------------------------------------------ */
+/* Bilawal-style Ambient Floating 16:9 Live CCTV Feed Cards on Map     */
+/* ------------------------------------------------------------------ */
+let cctvAmbientInstalled = false;
+const cctvAmbientCards = new Map(); // camId -> { el, img, feat, lon, lat, loaded, loading, lastFetchAt }
+const cctvFailedUntil = new Map();  // camId -> timestamp ms
+let cctvInFlight = 0;
+const cctvLoadQueue = [];
+
+let cctvProbeCtx = null;
+function isPlaceholderCctvFrame(img) {
+  try {
+    if (!img.naturalWidth || !img.naturalHeight) return true;
+    if (!cctvProbeCtx) {
+      const c = document.createElement('canvas');
+      c.width = 24; c.height = 14;
+      cctvProbeCtx = c.getContext('2d', { willReadFrequently: true });
+    }
+    cctvProbeCtx.clearRect(0, 0, 24, 14);
+    cctvProbeCtx.drawImage(img, 0, 0, 24, 14);
+    const d = cctvProbeCtx.getImageData(0, 0, 24, 14).data;
+    let white = 0, black = 0;
+    const total = 24 * 14;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (r > 238 && g > 238 && b > 238) white++;
+      else if (r < 7 && g < 7 && b < 7) black++;
+    }
+    // Reject "Image Unavailable" white cards (>50% pure white) and dead black frames (>97% pitch black)
+    return (white / total > 0.50) || (black / total > 0.97);
+  } catch {
+    return false;
+  }
+}
+
+function pumpCctvAmbientQueue() {
+  while (cctvInFlight < 3 && cctvLoadQueue.length > 0) {
+    const job = cctvLoadQueue.shift();
+    if (!job || !cctvAmbientCards.has(job.camId)) continue;
+    const entry = cctvAmbientCards.get(job.camId);
+    if (!entry || entry.loading) continue;
+    entry.loading = true;
+    cctvInFlight++;
+    const probe = new Image();
+    const url = `/api/cctv/frame/${encodeURIComponent(job.camId)}?t=${Date.now()}`;
+    probe.onload = () => {
+      cctvInFlight = Math.max(0, cctvInFlight - 1);
+      entry.loading = false;
+      if (isPlaceholderCctvFrame(probe)) {
+        cctvFailedUntil.set(job.camId, Date.now() + 300000);
+        if (cctvAmbientCards.has(job.camId)) {
+          entry.el.remove();
+          cctvAmbientCards.delete(job.camId);
+          setTimeout(() => window.__refreshAmbientCctv?.(), 120);
+        }
+        pumpCctvAmbientQueue();
+        return;
+      }
+      entry.lastFetchAt = Date.now();
+      if (cctvAmbientCards.has(job.camId) && entry.el.isConnected) {
+        entry.img.src = url;
+        entry.loaded = true;
+        entry.el.classList.add('ready');
+      }
+      pumpCctvAmbientQueue();
+    };
+    probe.onerror = () => {
+      cctvInFlight = Math.max(0, cctvInFlight - 1);
+      entry.loading = false;
+      cctvFailedUntil.set(job.camId, Date.now() + 120000);
+      if (cctvAmbientCards.has(job.camId)) {
+        entry.el.remove();
+        cctvAmbientCards.delete(job.camId);
+        setTimeout(() => window.__refreshAmbientCctv?.(), 180);
+      }
+      pumpCctvAmbientQueue();
+    };
+    probe.src = url;
+  }
+}
+
+function installAmbientCctvCards() {
+  if (cctvAmbientInstalled) return;
+  cctvAmbientInstalled = true;
+  if (!document.getElementById('cctv-ambient-style')) {
+    const st = document.createElement('style');
+    st.id = 'cctv-ambient-style';
+    st.textContent = `
+      #cctv-ambient-layer { position:absolute; inset:0; z-index:6; pointer-events:none; overflow:hidden; }
+      .cctv-amb-card {
+        position:absolute; left:0; top:0; width:132px; padding:4px; border-radius:5px;
+        background:rgba(4,12,16,0.90); border:1px solid rgba(107,232,255,0.44);
+        border-top:2px solid rgba(107,232,255,0.96);
+        box-shadow:0 8px 22px rgba(0,0,0,0.68), 0 0 12px rgba(56,189,248,0.18);
+        color:rgba(210,236,244,0.96); font:600 9.5px/1.25 ui-monospace,"JetBrains Mono",monospace;
+        opacity:0; pointer-events:none; transition:opacity .22s ease, border-color .15s ease;
+        will-change:transform; cursor:pointer; user-select:none;
+      }
+      .cctv-amb-card.ready { opacity:1; pointer-events:auto; }
+      .cctv-amb-card:hover { background:rgba(5,18,24,0.97); border-color:#6be8ff; z-index:8; }
+      .cctv-amb-img { width:124px; height:70px; object-fit:cover; border-radius:3px; background:#020617; display:block; }
+      .cctv-amb-hd { display:flex; align-items:center; gap:4px; margin-top:3px; white-space:nowrap; overflow:hidden; }
+      .cctv-amb-dot { width:6px; height:6px; border-radius:50%; background:#4ade80; box-shadow:0 0 6px #4ade80; flex:0 0 auto; }
+      .cctv-amb-nm { overflow:hidden; text-overflow:ellipsis; flex:1; }
+      .cctv-amb-stem {
+        position:absolute; left:50%; bottom:-14px; width:1.5px; height:14px;
+        transform:translateX(-50%); background:rgba(107,232,255,0.72); pointer-events:none;
+      }
+      .cctv-amb-stem::after {
+        content:""; position:absolute; left:50%; bottom:-3px; width:6px; height:6px;
+        border-radius:50%; transform:translateX(-50%); background:#6be8ff; border:1px solid #040c10;
+      }
+    `;
+    document.head.append(st);
+  }
+  let layer = document.getElementById('cctv-ambient-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'cctv-ambient-layer';
+    document.body.append(layer);
+  }
+
+  const syncPositions = () => {
+    if (!cctvAmbientCards.size) return;
+    const z = map.getZoom();
+    const enabled = wanted.get('live-cctv') !== false && stats['live-cctv']?.enabled !== false && z >= 11.3;
+    layer.style.display = enabled ? 'block' : 'none';
+    if (!enabled) return;
+    const scale = z >= 13.5 ? 1 : Math.max(0.78, 0.78 + ((z - 11.3) / 2.2) * 0.22);
+    for (const entry of cctvAmbientCards.values()) {
+      const pt = map.project([entry.lon, entry.lat]);
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+      entry.el.style.transform = `translate3d(${Math.round(pt.x)}px, ${Math.round(pt.y)}px, 0) translate(-50%, calc(-100% - 14px)) scale(${scale.toFixed(3)})`;
+      entry.el.style.transformOrigin = '50% 100%';
+    }
+  };
+
+  const refreshSelection = () => {
+    const z = map.getZoom();
+    const list = Array.isArray(window.__cctvList) ? window.__cctvList : [];
+    const enabled = wanted.get('live-cctv') !== false && stats['live-cctv']?.enabled !== false && z >= 11.3 && list.length > 0;
+    if (!enabled) {
+      layer.style.display = 'none';
+      for (const e of cctvAmbientCards.values()) e.el.remove();
+      cctvAmbientCards.clear();
+      cctvLoadQueue.length = 0;
+      return;
+    }
+    layer.style.display = 'block';
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const fpOpen = document.getElementById('fire-panel')?.style.display === 'block';
+    const minX = fpOpen ? 350 : 74;
+    const maxX = w > 640 ? w - 320 : w - 74;
+    const minY = 96;
+    const maxY = h - 32;
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const now = Date.now();
+
+    const cands = [];
+    for (const f of list) {
+      const p = f?.properties || {};
+      const camId = p.camera_id ? String(p.camera_id) : '';
+      if (!camId) continue;
+      const failUntil = cctvFailedUntil.get(camId) || 0;
+      if (failUntil > now) continue;
+      const feedType = String(p.feed_type || '').toLowerCase();
+      if (feedType === 'iframe' || feedType === 'browser') continue;
+      const coords = f?.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) continue;
+      const lon = Number(coords[0]), lat = Number(coords[1]);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      // Fast coarse geographic cull (~0.35 deg around center) before map.project
+      const c = map.getCenter();
+      if (Math.abs(lat - c.lat) > 0.35 || Math.abs(lon - c.lng) > 0.45) continue;
+      const pt = map.project([lon, lat]);
+      if (!pt || pt.x < minX || pt.x > maxX || pt.y < minY || pt.y > maxY) continue;
+      const d = Math.hypot(pt.x - cx, pt.y - cy);
+      // 20% incumbency discount keeps existing live cards stable on small pans
+      const rankDist = cctvAmbientCards.has(camId) ? d * 0.8 : d;
+      cands.push({ camId, f, lon, lat, sx: pt.x, sy: pt.y, rankDist });
+    }
+    cands.sort((a, b) => a.rankDist - b.rankDist);
+
+    const minSepSq = 148 * 148;
+    const maxCards = z >= 13.4 ? 10 : z >= 12.3 ? 8 : 6;
+    const picked = [];
+    const pickedIds = new Set();
+    for (const c of cands) {
+      if (picked.length >= maxCards) break;
+      let clear = true;
+      for (let i = 0; i < picked.length; i++) {
+        const dx = c.sx - picked[i].sx;
+        const dy = c.sy - picked[i].sy;
+        if (dx * dx + dy * dy < minSepSq) { clear = false; break; }
+      }
+      if (!clear) continue;
+      picked.push(c);
+      pickedIds.add(c.camId);
+    }
+
+    for (const [id, entry] of cctvAmbientCards.entries()) {
+      if (!pickedIds.has(id)) {
+        entry.el.remove();
+        cctvAmbientCards.delete(id);
+      }
+    }
+
+    for (const c of picked) {
+      if (cctvAmbientCards.has(c.camId)) continue;
+      const el = document.createElement('div');
+      el.className = 'cctv-amb-card';
+      const title = String(c.f.properties?.name || c.camId);
+      el.title = `${title} — click for live 4s stream`;
+      const img = document.createElement('img');
+      img.className = 'cctv-amb-img';
+      img.alt = title;
+      const hd = document.createElement('div');
+      hd.className = 'cctv-amb-hd';
+      const dot = document.createElement('span');
+      dot.className = 'cctv-amb-dot';
+      const nm = document.createElement('span');
+      nm.className = 'cctv-amb-nm';
+      nm.textContent = title.slice(0, 22);
+      hd.append(dot, nm);
+      const stem = document.createElement('span');
+      stem.className = 'cctv-amb-stem';
+      el.append(img, hd, stem);
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        showFacilityPanel(c.f.properties || {}, 'live-cctv', c.lat, c.lon);
+      });
+      layer.append(el);
+      cctvAmbientCards.set(c.camId, { el, img, feat: c.f, lon: c.lon, lat: c.lat, loaded: false, loading: false, lastFetchAt: 0 });
+      cctvLoadQueue.push({ camId: c.camId });
+    }
+    syncPositions();
+    pumpCctvAmbientQueue();
+  };
+
+  let moveTimer = 0;
+  const scheduleRefresh = (ms = 140) => {
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(refreshSelection, ms);
+  };
+  window.__refreshAmbientCctv = refreshSelection;
+  map.on('move', syncPositions);
+  map.on('moveend', () => scheduleRefresh(120));
+  window.addEventListener('resize', () => scheduleRefresh(180));
+
+  if (!refreshTimers.has('live-cctv:ambient')) {
+    refreshTimers.set('live-cctv:ambient', setInterval(() => {
+      if (document.hidden || gestureMoving || !cctvAmbientCards.size) return;
+      const now = Date.now();
+      for (const [camId, entry] of cctvAmbientCards.entries()) {
+        if (entry.loaded && !entry.loading && now - entry.lastFetchAt >= 10000) {
+          cctvLoadQueue.push({ camId });
+        }
+      }
+      pumpCctvAmbientQueue();
+    }, 3500));
+  }
+  refreshSelection();
+}
+
 async function addFeedPoints(def) {
   const loader = def.feed === 'bhote' ? feeds.bhotePlaces
     : def.feed === 'wind' ? feeds.windArrows
     : feeds[def.feed];
-  const result = def.feed === 'installations' ? await feeds.installations(viewBox()) : await loader();
+  const viewCtx = () => {
+    const c = map.getCenter();
+    return { lat: c.lat, lon: c.lng, zoom: map.getZoom(), ...viewBox() };
+  };
+  const result = def.feed === 'installations' ? await feeds.installations(viewBox())
+    : def.feed === 'transit' ? await feeds.transit(viewCtx())
+    : await loader();
   const fcObj = result.features || result;
   const n = fcObj.features ? fcObj.features.length : 0;
   // Overpass can be unconfigured upstream; the old app then falls back to the
@@ -1657,8 +1929,10 @@ async function addFeedPoints(def) {
   const feedSizeExpr = def.feed === 'wind'
     ? ['interpolate', ['linear'], ['zoom'], 0.9, 0.24 * 0.45, 6, 0.24 * 0.78, 10, 0.24 * 0.92, 15, 0.24]
     : def.feed === 'cctv'
-      ? ['interpolate', ['linear'], ['zoom'], 6, 0.34, 10, 0.46, 15, 0.58]
-      : POINT_ICON_SIZE;
+      ? ['interpolate', ['linear'], ['zoom'], 6, 0.42, 10, 0.56, 13, 0.72, 16, 0.86]
+      : def.feed === 'transit'
+        ? ['interpolate', ['linear'], ['zoom'], 6, 0.38, 10, 0.52, 13, 0.66, 16, 0.78]
+        : POINT_ICON_SIZE;
   const feedExtra = (def.feed === 'wind' || def.feed === 'transit')
     ? { 'icon-rotate': ['coalesce', ['get', 'rotate'], 0], 'icon-rotation-alignment': 'map' }
     : {};
@@ -1670,32 +1944,62 @@ async function addFeedPoints(def) {
       feedExtra) });
   ids.push(def.id + '-icons');
   if (def.feed === 'cctv' || def.feed === 'transit') pickLayers.set(def.id + '-icons', def.id);
-  if (def.feed === 'cctv') installCctvHoverPreview(def.id + '-icons');
+  if (def.feed === 'cctv') {
+    installCctvHoverPreview(def.id + '-icons');
+    installAmbientCctvCards();
+    window.__refreshAmbientCctv?.();
+  }
   if (def.feed === 'transit') {
     transitBase = fcObj.features || [];
     transitAt = Date.now();
     startTransitAnim(def);
+    let transitMoveTimer = 0;
+    map.on('moveend', () => {
+      if (wanted.get(def.id) === false || stats[def.id]?.enabled === false) return;
+      const c = map.getCenter();
+      if (typeof feeds.transitNeedsViewportFetch === 'function' && !feeds.transitNeedsViewportFetch(c.lat, c.lng)) return;
+      clearTimeout(transitMoveTimer);
+      transitMoveTimer = setTimeout(async () => {
+        try {
+          const rNext = await feeds.transit(viewCtx());
+          const fcNext = rNext.features || rNext;
+          map.getSource(def.id)?.setData(fcNext);
+          transitBase = fcNext?.features || [];
+          transitAt = Date.now();
+          stats[def.id] = { ...stats[def.id], features: rNext.raw ?? transitBase.length, enabled: true };
+          setCount(def, feedCountLabel(def, rNext));
+        } catch { /* transient */ }
+      }, 320);
+    });
   }
   if (def.feed !== 'wind') {
     const isTransit = def.feed === 'transit';
     const isCctv = def.feed === 'cctv';
-    const feedLabelMinZoom = isTransit ? MARKER_CUTOFF_ZOOM : isCctv ? 10.5 : 12.5;
+    const feedLabelMinZoom = isTransit ? MARKER_CUTOFF_ZOOM : isCctv ? 11.2 : 12.5;
     map.addLayer({ id: def.id + '-labels', type: 'symbol', source: srcId,
       ...(clusterThis ? { minzoom: feedLabelMinZoom, filter: unclusteredFilter } : { minzoom: feedLabelMinZoom }),
       layout: {
         'text-field': isTransit ? ['coalesce', ['get', 'badge'], ['get', 'name'], ''] : ['coalesce', ['get', 'name'], ''],
-        'text-size': isTransit ? 12.5 : 10,
+        'text-size': isTransit ? 12 : 10,
         'text-font': ['Noto Sans Regular'],
-        'text-offset': [0, 1.15],
+        'text-offset': isTransit ? [0, 1.35] : [0, 1.15],
         'text-anchor': 'top',
         'text-padding': isTransit ? 1 : 3,
         'text-optional': !isTransit,
-        ...(isTransit ? { 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
+        ...(isTransit ? {
+          'icon-image': 'transit-pill',
+          'icon-text-fit': 'both',
+          'icon-text-fit-padding': [2, 6, 2, 6],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        } : {}),
       },
       paint: {
         'text-color': isTransit ? '#ecfdf5' : '#f4f8fb',
-        'text-halo-color': '#020617',
-        'text-halo-width': isTransit ? 2.4 : 1.3,
+        'text-halo-color': isTransit ? '#022c22' : '#020617',
+        'text-halo-width': isTransit ? 1.4 : 1.3,
       } });
     ids.push(def.id + '-labels');
     if (isCctv || isTransit) pickLayers.set(def.id + '-labels', def.id);
@@ -1736,7 +2040,11 @@ async function addAlprVector(def) {
         source: srcId,
         'source-layer': vlayer,
         minzoom: 9,
-        layout: { ...pointIconLayout('alpr', 0.48), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        layout: {
+          ...pointIconLayout('alpr', ['interpolate', ['linear'], ['zoom'], 9, 0.50, 13, 0.66, 16, 0.80]),
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
       });
       ids.push(def.id + '-' + country + '-dots', def.id + '-' + country);
       pickLayers.set(def.id + '-' + country + '-dots', def.id);
@@ -2394,7 +2702,7 @@ async function addTraffic(def) {
       minzoom: 7,
       layout: {
         'icon-image': ['case', ['==', ['get', 'road_closed'], true], 'road-closed', 'traffic-inc'],
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.34, 12, 0.46, 16, 0.58],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.40, 12, 0.60, 16, 0.76],
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -3659,7 +3967,9 @@ async function loadLiveLayer(def) {
         if (!src?.setData) return;
         const fn = feeds[def.feed === 'wind' ? 'windArrows' : def.feed];
         if (!fn) return;
-        const r = def.feed === 'installations' ? await fn(viewBox()) : await fn();
+        const r = def.feed === 'installations' ? await fn(viewBox())
+          : def.feed === 'transit' ? await fn({ lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom(), ...viewBox() })
+          : await fn();
         const fcNext = r.features || r;
         src.setData(fcNext);
         if (def.feed === 'transit') {
@@ -3669,6 +3979,7 @@ async function loadLiveLayer(def) {
         if (def.feed === 'cctv') {
           window.__cctvList = fcNext?.features || [];
           map.getSource('live-cctv-cones')?.setData(buildCctvConesFc(window.__cctvList));
+          window.__refreshAmbientCctv?.();
         }
         if (def.id === 'live-fires') {
           const feats = (r.features || r)?.features;
@@ -3951,6 +4262,7 @@ function applyVisibility(def) {
     else if (def.id === 'local-caregap-hazard') gpuThermalLayer.setFeatures(on ? gpuThermalCache.hazard : [], 'hazard');
   }
   if (stats[def.id]) stats[def.id].enabled = on;
+  if (def.id === 'live-cctv') window.__refreshAmbientCctv?.();
 }
 function ensureLoaded(def) {
   if (loaded.has(def.id)) return Promise.resolve();
@@ -4948,6 +5260,38 @@ map.on('load', async () => {
     } catch (e) { console.warn('bilawal svg override', kind, e.message); }
   }));
 
+  // 9-slice high-contrast vehicle number pill badge ('transit-pill')
+  try {
+    const pw = 64, ph = 32;
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = pw; pCanvas.height = ph;
+    const pCtx = pCanvas.getContext('2d');
+    const r = 10;
+    pCtx.beginPath();
+    pCtx.moveTo(2 + r, 2);
+    pCtx.lineTo(pw - 2 - r, 2);
+    pCtx.quadraticCurveTo(pw - 2, 2, pw - 2, 2 + r);
+    pCtx.lineTo(pw - 2, ph - 2 - r);
+    pCtx.quadraticCurveTo(pw - 2, ph - 2, pw - 2 - r, ph - 2);
+    pCtx.lineTo(2 + r, ph - 2);
+    pCtx.quadraticCurveTo(2, ph - 2, 2, ph - 2 - r);
+    pCtx.lineTo(2, 2 + r);
+    pCtx.quadraticCurveTo(2, 2, 2 + r, 2);
+    pCtx.closePath();
+    pCtx.fillStyle = 'rgba(2, 44, 34, 0.94)';
+    pCtx.fill();
+    pCtx.lineWidth = 2.5;
+    pCtx.strokeStyle = '#34d399';
+    pCtx.stroke();
+    if (map.hasImage('transit-pill')) map.removeImage('transit-pill');
+    map.addImage('transit-pill', pCtx.getImageData(0, 0, pw, ph), {
+      pixelRatio: 2,
+      stretchX: [[14, 50]],
+      stretchY: [[12, 20]],
+      content: [10, 6, 54, 26],
+    });
+  } catch (e) { console.warn('transit-pill', e.message); }
+
   try {
     if (!map.getLayer('gev-gpu-thermal')) {
       const beforeId = map.getLayer('gev-fill-anchor') ? 'gev-fill-anchor' : undefined;
@@ -4972,10 +5316,11 @@ map.on('load', async () => {
   quickStrip.className = 'qj-strip';
   const QUICK_CITIES = [
     { label: 'Harmandir Sahib', lon: 74.8765, lat: 31.6200, zoom: 14.5 },
-    { label: 'Boston', lon: -71.0589, lat: 42.3601, zoom: 12.5, enable: ['live-transit'] },
-    { label: 'Austin', lon: -97.7431, lat: 30.2672, zoom: 12.5, enable: ['live-cctv', 'live-alpr'] },
-    { label: 'London', lon: -0.1276, lat: 51.5072, zoom: 12.5 },
-    { label: 'NYC', lon: -74.0060, lat: 40.7128, zoom: 12.5 },
+    { label: 'Austin CCTV', lon: -97.7431, lat: 30.2672, zoom: 13.6, enable: ['live-cctv', 'live-alpr', 'live-transit', 'live-traffic'] },
+    { label: 'Boston Transit', lon: -71.0589, lat: 42.3601, zoom: 13.2, enable: ['live-transit', 'live-traffic', 'live-cctv'] },
+    { label: 'London Traffic', lon: -0.1276, lat: 51.5072, zoom: 13.2, enable: ['live-traffic', 'live-cctv'] },
+    { label: 'Prague Transit', lon: 14.4378, lat: 50.0755, zoom: 13.2, enable: ['live-transit', 'live-traffic'] },
+    { label: 'Rome Transit', lon: 12.4964, lat: 41.9028, zoom: 13.2, enable: ['live-transit', 'live-traffic'] },
     { label: 'Kathmandu', lon: 85.3240, lat: 27.7172, zoom: 12.5 },
   ];
   for (const c of QUICK_CITIES) {
