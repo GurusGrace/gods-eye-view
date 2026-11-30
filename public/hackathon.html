@@ -217,6 +217,12 @@
   @media (prefers-reduced-motion: reduce){#gev-intro .gev-wave,#gev-intro .gev-core,#gev-intro .gev-globe-texture{animation:none}}
   @keyframes gevLaunchWave{from{transform:scale(.12);opacity:.65}to{transform:scale(7);opacity:0}}
   @keyframes gevPulse{0%,100%{opacity:.93}50%{opacity:1}}
+  .qj-strip { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 6px; }
+  .qj-btn { cursor: pointer; font-size: 10px; font-weight: 600; padding: 2.5px 7px; border-radius: 999px; border: 1px solid rgba(56,189,248,.42); background: rgba(15,23,42,.78); color: #bae6fd; transition: all .14s ease; }
+  .qj-btn:hover { background: rgba(56,189,248,.22); border-color: #7dd3fc; color: #ffffff; }
+  .layer-filter-bar { display: flex; gap: 4px; margin: 4px 0 6px; padding: 2px; border-radius: 999px; background: rgba(15,23,42,.75); border: 1px solid rgba(255,255,255,.1); }
+  .lf-btn { flex: 1; cursor: pointer; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 999px; border: none; background: transparent; color: #94a3b8; transition: all .14s ease; }
+  .lf-btn.active { background: rgba(56,189,248,.22); color: #e0f2fe; }
 </style>
 </head>
 <body>
@@ -264,7 +270,7 @@
 </div>
 <div id="open3d" hidden><div class="card-inner"><img class="card-photo" src="/golden-temple.jpg" alt="Harmandir Sahib, Amritsar" /><div class="card-title">HARMANDIR SAHIB IS READY</div><div class="card-sub">Telegraph Hackathon S2 · CareGap 3D Globe</div><button id="open3dBtn">Open the 3D map</button><a class="card-info" href="/info.html" target="_blank">More information &rarr;</a></div></div>
 
-<script type="module" src="./maplibre/globe.js?v=20261129-v37"></script>
+<script type="module" src="./maplibre/globe.js?v=20261130-v40"></script>
 <script type="module" src="./maplibre/cards.bundle.js?v=20261118-world"></script>
 <script type="module">
   const bar = document.getElementById('tg-hack-bar');

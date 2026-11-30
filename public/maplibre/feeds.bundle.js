@@ -2965,7 +2965,11 @@ async function fires() {
       _icon: "hazard-fire",
       frp: f.frp,
       brightness: f.brightness,
-      daynight: f.daynight, satellite: f.satellite, instrument: f.instrument, confidence: f.confidence, version: f.version,
+      daynight: f.daynight,
+      satellite: f.satellite,
+      instrument: f.instrument,
+      confidence: f.confidence,
+      version: f.version,
       acq: `${f.acqDate} ${f.acqTime}`
     }));
   }
@@ -3039,6 +3043,11 @@ async function cctv() {
     camera_id: c.id,
     feed_type: c.feedType || "",
     license: c.license || "",
+    heading: Number.isFinite(Number(c.headingDeg)) ? Number(c.headingDeg) : null,
+    fov: Number.isFinite(Number(c.fovDeg)) ? Number(c.fovDeg) : 70,
+    range_m: Number.isFinite(Number(c.rangeM)) ? Number(c.rangeM) : 250,
+    city: c.city || "",
+    provider: c.provider || "",
     detail: `${c.city || ""} \xB7 ${c.provider || ""}`
   }));
   return { features: fc(features), raw: rows.length };
@@ -3071,6 +3080,16 @@ async function transit() {
         features.push(point([v.lon, v.lat], {
           name: `${feed.name} ${v.label || v.routeId || v.id}`,
           _icon: "transit",
+          id: v.id,
+          feedId: feed.id,
+          vehicleKey: `${feed.id}:${v.id}`,
+          routeId: v.routeId || "",
+          label: v.label || "",
+          badge: String(v.routeId || v.label || v.id || "").slice(0, 14),
+          rotate: Number.isFinite(Number(v.bearing)) ? Number(v.bearing) : 0,
+          speedMps: Number.isFinite(Number(v.speedMps)) ? Number(v.speedMps) : 0,
+          timestamp: v.timestamp ?? null,
+          status: v.status || "",
           detail: `${feed.region || feed.name} \xB7 ${v.status || ""}`
         }));
       }
