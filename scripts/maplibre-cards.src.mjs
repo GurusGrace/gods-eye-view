@@ -496,6 +496,10 @@ export function attachCards(map) {
     }
 
     const layerId = layerIdFrom(hit.layer.id);
+    if (layerId === 'live-cctv' && document.getElementById('fire-panel')?.style.display === 'block') {
+      close();
+      return;
+    }
     const banner = bannerSummaryFor(hit.properties || {}, layerId);
     const more = hits.length > 1 ? `<div class="co">${hits.length - 1} more record(s) under the pointer - zoom in to separate.</div>` : '';
     if (banner) {

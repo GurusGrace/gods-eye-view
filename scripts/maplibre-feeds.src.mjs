@@ -147,32 +147,40 @@ export async function radio() {
 }
 
 export async function transit() {
-  const feeds = (await api('/api/transit/feeds')).feeds || [];
+  const feeds = (await api('/api/transit/feeds', { signal: AbortSignal.timeout(6000) })).feeds || [];
   const features = [];
   let raw = 0;
-  for (const feed of feeds) {
-    try {
-      const d = await api(`/api/transit/vehicles/${encodeURIComponent(feed.id)}`);
-      for (const v of d.vehicles || []) {
-        if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon)) continue;
-        raw++;
-        features.push(point([v.lon, v.lat], {
-          name: `${feed.name} ${v.label || v.routeId || v.id}`,
-          _icon: 'transit',
-          id: v.id,
-          feedId: feed.id,
-          vehicleKey: `${feed.id}:${v.id}`,
-          routeId: v.routeId || '',
-          label: v.label || '',
-          badge: String(v.routeId || v.label || v.id || '').slice(0, 14),
-          rotate: Number.isFinite(Number(v.bearing)) ? Number(v.bearing) : 0,
-          speedMps: Number.isFinite(Number(v.speedMps)) ? Number(v.speedMps) : 0,
-          timestamp: v.timestamp ?? null,
-          status: v.status || '',
-          detail: `${feed.region || feed.name} · ${v.status || ''}`,
-        }));
-      }
-    } catch { /* one feed down, rest continue */ }
+  const settled = await Promise.allSettled(
+    feeds.map((feed) =>
+      api(`/api/transit/vehicles/${encodeURIComponent(feed.id)}`, { signal: AbortSignal.timeout(6500) })
+        .then((d) => ({ feed, vehicles: d.vehicles || [] })),
+    ),
+  );
+  for (const res of settled) {
+    if (res.status !== 'fulfilled') continue;
+    const { feed, vehicles } = res.value;
+    for (const v of vehicles) {
+      if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon)) continue;
+      raw++;
+      const route = String(v.routeId || '').trim();
+      const lbl = String(v.label || '').trim();
+      const badge = (route && !/^shuttle-generic$/i.test(route) ? route : (lbl || route || String(v.id || ''))).slice(0, 14);
+      features.push(point([v.lon, v.lat], {
+        name: `${feed.name} ${v.label || v.routeId || v.id}`,
+        _icon: 'transit',
+        id: v.id,
+        feedId: feed.id,
+        vehicleKey: `${feed.id}:${v.id}`,
+        routeId: v.routeId || '',
+        label: v.label || '',
+        badge,
+        rotate: Number.isFinite(Number(v.bearing)) ? Number(v.bearing) : 0,
+        speedMps: Number.isFinite(Number(v.speedMps)) ? Number(v.speedMps) : 0,
+        timestamp: v.timestamp ?? null,
+        status: v.status || '',
+        detail: `${feed.region || feed.name} · ${v.status || ''}`,
+      }));
+    }
   }
   return { features: fc(features), raw, feeds: feeds.length };
 }

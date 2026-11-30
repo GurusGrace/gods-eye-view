@@ -1576,7 +1576,10 @@ function installCctvHoverPreview(layerId) {
   let hoverTimer = 0;
   let lastCam = '';
   const hide = () => { clearTimeout(hoverTimer); lastCam = ''; tip.style.display = 'none'; };
+  window.__hideCctvHoverTip = hide;
   map.on('mousemove', layerId, (e) => {
+    const fpOpen = document.getElementById('fire-panel')?.style.display === 'block';
+    if (fpOpen) { hide(); return; }
     const feat = e.features?.[0];
     const p = feat?.properties || {};
     const camId = p.camera_id ? String(p.camera_id) : '';
@@ -1596,6 +1599,7 @@ function installCctvHoverPreview(layerId) {
   });
   map.on('mouseleave', layerId, hide);
   map.on('movestart', hide);
+  map.on('click', hide);
 }
 
 async function addFeedPoints(def) {
@@ -1663,6 +1667,7 @@ async function addFeedPoints(def) {
       feedSizeExpr,
       feedExtra) });
   ids.push(def.id + '-icons');
+  if (def.feed === 'cctv' || def.feed === 'transit') pickLayers.set(def.id + '-icons', def.id);
   if (def.feed === 'cctv') installCctvHoverPreview(def.id + '-icons');
   if (def.feed === 'transit') {
     transitBase = fcObj.features || [];
@@ -1677,7 +1682,7 @@ async function addFeedPoints(def) {
       ...(clusterThis ? { minzoom: feedLabelMinZoom, filter: unclusteredFilter } : { minzoom: feedLabelMinZoom }),
       layout: {
         'text-field': isTransit ? ['coalesce', ['get', 'badge'], ['get', 'name'], ''] : ['coalesce', ['get', 'name'], ''],
-        'text-size': isTransit ? 11.5 : 10,
+        'text-size': isTransit ? 12.5 : 10,
         'text-font': ['Noto Sans Regular'],
         'text-offset': [0, 1.15],
         'text-anchor': 'top',
@@ -1686,11 +1691,12 @@ async function addFeedPoints(def) {
         ...(isTransit ? { 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
       },
       paint: {
-        'text-color': isTransit ? '#86efac' : '#f4f8fb',
-        'text-halo-color': '#050a12',
-        'text-halo-width': isTransit ? 1.8 : 1.3,
+        'text-color': isTransit ? '#ecfdf5' : '#f4f8fb',
+        'text-halo-color': '#020617',
+        'text-halo-width': isTransit ? 2.4 : 1.3,
       } });
     ids.push(def.id + '-labels');
+    if (isCctv || isTransit) pickLayers.set(def.id + '-labels', def.id);
   }
   trackLayers(def, ids);
   say(def.name + ': ' + n.toLocaleString() + ' live');
@@ -1703,7 +1709,9 @@ async function addAlprVector(def) {
     try {
       const tj = await (await fetch('https://tiles.dontgetflocked.com/cameras-' + country + '-hourly.json')).json();
       const srcId = 'alpr-' + country;
-      map.addSource(srcId, { type: 'vector', tiles: tj.tiles, minzoom: tj.minzoom || 0, maxzoom: tj.maxzoom || 14 });
+      const fallbackBounds = country === 'us' ? [-179, 17, -64, 72] : [-141, 41, -52, 84];
+      const bounds = Array.isArray(tj.bounds) && tj.bounds.length === 4 ? tj.bounds : fallbackBounds;
+      map.addSource(srcId, { type: 'vector', tiles: tj.tiles, minzoom: tj.minzoom || 0, maxzoom: tj.maxzoom || 14, bounds });
       const vlayer = tj.vector_layers?.[0]?.id || 'cameras';
       countrySources.push({ srcId, vlayer });
       map.addLayer({
@@ -1726,7 +1734,7 @@ async function addAlprVector(def) {
         source: srcId,
         'source-layer': vlayer,
         minzoom: 9,
-        layout: { ...pointIconLayout('alpr', 0.42), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        layout: { ...pointIconLayout('alpr', 0.48), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       });
       ids.push(def.id + '-' + country + '-dots', def.id + '-' + country);
       pickLayers.set(def.id + '-' + country + '-dots', def.id);
@@ -2210,7 +2218,7 @@ function installTrafficCarDots(def, roadLayerId) {
       minzoom: 12,
       paint: {
         'circle-color': ['match', ['get', 'tier'], 0, '#ffffff', 1, '#fde047', '#f59e0b'],
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 16, 4.2],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.8, 16, 4.8],
         'circle-stroke-width': 1,
         'circle-stroke-color': '#0f172a',
         'circle-opacity': 0.95,
@@ -2263,7 +2271,19 @@ function installTrafficCarDots(def, roadLayerId) {
     particles = next;
   };
   let seedT = 0;
-  map.on('moveend', () => { clearTimeout(seedT); seedT = setTimeout(seedCars, 200); });
+  const scheduleSeed = (delay = 180) => {
+    clearTimeout(seedT);
+    seedT = setTimeout(seedCars, delay);
+  };
+  map.on('moveend', () => scheduleSeed(180));
+  map.on('sourcedata', (ev) => {
+    if ((ev.sourceId === def.id + '-flow' || ev.sourceId === 'roads') && ev.isSourceLoaded) {
+      if (!particles.length) scheduleSeed(120);
+    }
+  });
+  map.on('idle', () => {
+    if (!particles.length && map.getZoom() >= 12 && stats[def.id]?.enabled !== false) scheduleSeed(60);
+  });
   setTimeout(seedCars, 400);
   if (!refreshTimers.has(def.id + ':cars')) {
     refreshTimers.set(def.id + ':cars', setInterval(() => {
@@ -2317,8 +2337,12 @@ async function addTraffic(def) {
       source: def.id + '-flow',
       'source-layer': 'Traffic flow',
       paint: {
-        'line-color': ['interpolate', ['linear'], ['coalesce', ['get', 'traffic_level'], 1],
-          0.0, '#dc2626', 0.35, '#ef4444', 0.65, '#f59e0b', 0.85, '#84cc16', 1.0, '#22c55e'],
+        'line-color': [
+          'case',
+          ['==', ['get', 'road_closure'], true], '#ff1e42',
+          ['interpolate', ['linear'], ['coalesce', ['get', 'traffic_level'], 1],
+            0.0, '#dc2626', 0.35, '#ef4444', 0.65, '#f59e0b', 0.85, '#84cc16', 1.0, '#22c55e'],
+        ],
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.0, 12, 4.8, 16, 8.0],
         'line-opacity': 0.96,
       },
@@ -2356,6 +2380,8 @@ async function addTraffic(def) {
       try { map.setPaintProperty(def.id + '-flow-vehicles', 'line-dasharray', vehFrames[vehStep]); } catch { /* ignore */ }
     }, 115));
 
+    ids.push(installTrafficCarDots(def, def.id + '-flow-lines'));
+
     if (!map.getSource(def.id + '-incidents')) {
       map.addSource(def.id + '-incidents', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     }
@@ -2366,7 +2392,7 @@ async function addTraffic(def) {
       minzoom: 7,
       paint: {
         'circle-color': ['case', ['==', ['get', 'road_closed'], true], '#dc2626', '#f97316'],
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 4, 13, 8],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 4.5, 13, 8.5],
         'circle-stroke-width': 2,
         'circle-stroke-color': '#ffffff',
       },
@@ -2376,13 +2402,15 @@ async function addTraffic(def) {
 
     const refreshIncidents = async () => {
       if (stats[def.id]?.enabled === false) return;
-      if (map.getZoom() < 8) { setCount(def, 'live flow (z8+ closures)'); return; }
+      if (map.getZoom() < 10) { setCount(def, 'live flow (z10+ closures)'); return; }
       const b = map.getBounds();
       const c = map.getCenter();
-      const w = Math.max(b.getWest(), c.lng - 3.5);
-      const e = Math.min(b.getEast(), c.lng + 3.5);
-      const s = Math.max(b.getSouth(), c.lat - 3.5);
-      const n = Math.min(b.getNorth(), c.lat + 3.5);
+      // TomTom Incidents v5 rejects bboxes above 10,000 km2: keep half-span <= 0.42 x 0.35 deg
+      const w = Math.max(b.getWest(), c.lng - 0.42);
+      const e = Math.min(b.getEast(), c.lng + 0.42);
+      const s = Math.max(b.getSouth(), c.lat - 0.35);
+      const n = Math.min(b.getNorth(), c.lat + 0.35);
+      if (!(w < e && s < n)) return;
       try {
         const r = await fetch(`/api/tomtom/incidents?bbox=${encodeURIComponent(`${w.toFixed(3)},${s.toFixed(3)},${e.toFixed(3)},${n.toFixed(3)}`)}`);
         if (!r.ok) return;
@@ -2395,9 +2423,10 @@ async function addTraffic(def) {
     refreshIncidents();
     let incT = 0;
     map.on('moveend', () => { clearTimeout(incT); incT = setTimeout(() => { refreshIncidents(); }, 900); });
-    ids.push(installTrafficCarDots(def, def.id + '-flow-lines'));
     trackLayers(def, ids);
     stats[def.id] = { features: 'live TomTom flow + road closures', enabled: true };
+    const nmEl = document.querySelector(`#row-${CSS.escape(def.id)} .nm`);
+    if (nmEl) nmEl.textContent = 'Traffic - live TomTom flow & closures';
     setCount(def, 'live flow');
     return;
   }
@@ -3999,20 +4028,21 @@ function panelRow(def, parent = rows) {
   return row;
 }
 
-/* Fetches start together so Vite is not walked file-by-file. addSource still
- * happens one bundled dataset at a time with a short pause, so the GPU and
- * the tile workers are never handed every dataset at the same moment. */
+/* Load lightweight live feeds first, then bundled CareGap datasets one at a
+ * time (smallest first), skipping any dataset unchecked before its turn so
+ * switching presets never starves live APIs or tiles on HTTP/1.1. */
 async function loadDefaultsStaggered(defs) {
   const wantedDefs = defs.filter((def) => def.on && wanted.get(def.id) !== false);
   const live = wantedDefs.filter((def) => def.live);
-  const bundled = wantedDefs.filter((def) => !def.live);
-  warmupBundled(bundled);
-  const livePromise = Promise.all(live.map((def) => ensureLoaded(def)));
+  const bundled = wantedDefs
+    .filter((def) => !def.live)
+    .sort((a, b) => (manifest.data[a.id]?.bytes || 0) - (manifest.data[b.id]?.bytes || 0));
+  await Promise.all(live.map((def) => (wanted.get(def.id) === false ? Promise.resolve() : ensureLoaded(def))));
   for (const def of bundled) {
+    if (wanted.get(def.id) === false) continue;
     await ensureLoaded(def);
     await nextFrame();
   }
-  await livePromise;
   say('default CareGap layers loaded');
 }
 
@@ -4106,13 +4136,28 @@ async function buildCaregapPanel(parent) {
       }
       const keepSet = new Set(g.layers);
       const allDefs = [...LAYERS, ...LIVE];
+      // Disable removed layers first so pending loaders skip them, then enable live feeds before heavy bundled datasets.
       for (const lid of CAREGAP_PRESET_MANAGED_IDS) {
-        const shouldEnable = keepSet.has(lid);
+        if (keepSet.has(lid)) continue;
         const def = allDefs.find((d) => d.id === lid);
         if (!def) continue;
         const cb = document.querySelector(`#row-${CSS.escape(lid)} input`);
-        if (cb && cb.checked !== shouldEnable) cb.checked = shouldEnable;
-        if (Boolean(wanted.get(lid)) !== shouldEnable) setLayer(def, shouldEnable);
+        if (cb && cb.checked) cb.checked = false;
+        if (wanted.get(lid) !== false) setLayer(def, false);
+      }
+      const enableIds = CAREGAP_PRESET_MANAGED_IDS
+        .filter((lid) => keepSet.has(lid))
+        .sort((a, b) => {
+          const da = allDefs.find((d) => d.id === a);
+          const db = allDefs.find((d) => d.id === b);
+          return (da?.live ? 0 : 1) - (db?.live ? 0 : 1);
+        });
+      for (const lid of enableIds) {
+        const def = allDefs.find((d) => d.id === lid);
+        if (!def) continue;
+        const cb = document.querySelector(`#row-${CSS.escape(lid)} input`);
+        if (cb && !cb.checked) cb.checked = true;
+        if (wanted.get(lid) !== true) setLayer(def, true);
       }
     });
     presetBtns.set(g.key, btn);
@@ -4887,7 +4932,7 @@ map.on('load', async () => {
     try {
       const img = await svgSprite(cfg.body, cfg.fill, cfg.stroke);
       if (map.hasImage(kind)) map.removeImage(kind);
-      map.addImage(kind, img, { pixelRatio: 1.5 });
+      map.addImage(kind, img, { pixelRatio: 2 });
     } catch (e) { console.warn('bilawal svg override', kind, e.message); }
   }));
 
@@ -5314,7 +5359,7 @@ map.on('load', async () => {
 /* Golden startup: Harmandir Sahib cover -> dawn -> Amritsar            */
 /* ------------------------------------------------------------------ */
 function runStartup() {
-  const skipIntro = /[?&]intro=0/.test(location.search);
+  const skipIntro = /[?&](?:intro=0|skipIntro=1)\b/.test(location.search);
   // `?cover=0` — index.html already showed the launch cover and the visitor
   // pressed Enter there. Skip the duplicate cover and start the dawn at once.
   const skipCover = /[?&]cover=0/.test(location.search);
@@ -6104,6 +6149,8 @@ function showFirePanel(p, lat, lon) {
   el.scrollTop = 0;
 }
 function showFacilityPanel(props, layerId, lat, lon) {
+  window.__hideCctvHoverTip?.();
+  if (layerId === 'live-cctv') { try { window.__poiCards?.close?.(); } catch {} }
   const el = fpRoot();
   const p = props || {};
   const def = [...LAYERS, ...LIVE].find((d) => d.id === layerId);
@@ -6294,14 +6341,26 @@ function installFirePanel(isRouteMode, getProfile) {
     }
     const visible = (map.getStyle()?.layers || [])
       .filter((l) => (l.layout?.visibility ?? 'visible') !== 'none'
+        && !/^live-(?:cctv|alpr)-cones-/.test(l.id)
         && (/-(icons|singles|band|dots|ring|dot|fill|line|lines|gold|glow)$/.test(l.id) || pickLayers.has(l.id)))
       .map((l) => l.id);
     if (!visible.length) return;
-    const pad = 6;
+    const pad = 8;
     let hits = [];
     try { hits = map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: visible }); } catch { return; }
-    const hit = hits.find((h) => h.layer.id.startsWith('live-fires') && h.properties?.point_count == null)
+    let hit = hits.find((h) => h.layer.id.startsWith('live-fires') && h.properties?.point_count == null)
+      || hits.find((h) => h.layer.id === 'live-cctv-icons' && h.properties?.point_count == null)
       || hits.find((h) => h.properties?.point_count == null);
+    if (!hit && map.getLayer('live-cctv-cones-fill') && map.getLayoutProperty('live-cctv-cones-fill', 'visibility') !== 'none') {
+      try {
+        const coneHits = map.queryRenderedFeatures(e.point, { layers: ['live-cctv-cones-fill'] });
+        const cid = coneHits?.[0]?.properties?.camera_id;
+        const cam = cid && Array.isArray(window.__cctvList)
+          ? window.__cctvList.find((f) => String(f?.properties?.camera_id || '') === String(cid))
+          : null;
+        if (cam) hit = { layer: { id: 'live-cctv-icons' }, geometry: cam.geometry, properties: cam.properties };
+      } catch { /* ignore */ }
+    }
     if (!hit) return;
     const c = hit.geometry?.type === 'Point' ? hit.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat];
     const lid = pickLayers.get(hit.layer.id)
