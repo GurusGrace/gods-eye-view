@@ -136,7 +136,7 @@ const LIVE = [
   { id: 'live-launches', cesium: 'rocket-launches', group: 'air', name: 'Rocket launches - Space Devs', color: '#c084fc', kind: 'launch', live: true, feed: 'launches', refreshSec: 21600, on: false },
   { id: 'live-transit', cesium: 'transit', group: 'ground', name: 'Transit vehicles - GTFS-rt live vehicle numbers', color: '#34d399', kind: 'transit', live: true, feed: 'transit', refreshSec: 15, on: false },
   { id: 'live-bikeshare', cesium: 'bikeshare', group: 'ground', name: 'Bikeshare stations - GBFS', color: '#a3e635', kind: 'bike', live: true, feed: 'bikeshare', refreshSec: 300, on: false },
-  { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - OSM road classes (live flow needs TomTom key)', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: false },
+  { id: 'live-traffic', cesium: 'traffic', group: 'ground', name: 'Traffic - live TomTom flow, cars & road closures', color: '#fb7185', kind: 'lines', live: true, feed: 'traffic', on: false },
   { id: 'live-cctv', cesium: 'cctv', group: 'ground', name: 'Street cameras - public CCTV (frame on click)', color: '#38bdf8', kind: 'cctv', live: true, feed: 'cctv', refreshSec: 600, on: false },
   { id: 'live-radio', cesium: 'radio', group: 'ground', name: 'Radio stations - live directory (play on click)', color: '#fda4af', kind: 'radio', live: true, feed: 'radio', refreshSec: 86400, on: false },
   { id: 'live-alpr', cesium: 'alpr-cameras', group: 'ground', name: 'Licence plate readers (ALPR) - US & CA', color: '#facc15', kind: 'alpr', live: true, feed: 'alpr', on: false },
@@ -1656,7 +1656,9 @@ async function addFeedPoints(def) {
   }
   const feedSizeExpr = def.feed === 'wind'
     ? ['interpolate', ['linear'], ['zoom'], 0.9, 0.24 * 0.45, 6, 0.24 * 0.78, 10, 0.24 * 0.92, 15, 0.24]
-    : POINT_ICON_SIZE;
+    : def.feed === 'cctv'
+      ? ['interpolate', ['linear'], ['zoom'], 6, 0.34, 10, 0.46, 15, 0.58]
+      : POINT_ICON_SIZE;
   const feedExtra = (def.feed === 'wind' || def.feed === 'transit')
     ? { 'icon-rotate': ['coalesce', ['get', 'rotate'], 0], 'icon-rotation-alignment': 'map' }
     : {};
@@ -2387,14 +2389,14 @@ async function addTraffic(def) {
     }
     map.addLayer({
       id: def.id + '-incidents-pts',
-      type: 'circle',
+      type: 'symbol',
       source: def.id + '-incidents',
       minzoom: 7,
-      paint: {
-        'circle-color': ['case', ['==', ['get', 'road_closed'], true], '#dc2626', '#f97316'],
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 4.5, 13, 8.5],
-        'circle-stroke-width': 2,
-        'circle-stroke-color': '#ffffff',
+      layout: {
+        'icon-image': ['case', ['==', ['get', 'road_closed'], true], 'road-closed', 'traffic-inc'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.34, 12, 0.46, 16, 0.58],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
     ids.push(def.id + '-incidents-pts');
@@ -4926,6 +4928,16 @@ map.on('load', async () => {
       fill: '#34d399',
       stroke: '#052e16',
       body: `<path d="M0,-40 C 12,-38 17,-26 17,-14 L 17,28 C 17,34 12,38 0,38 C -12,38 -17,34 -17,28 L -17,-14 C -17,-26 -12,-38 0,-40 Z" fill="__FILL__" stroke="__STROKE__" stroke-width="2.4" stroke-linejoin="round"/><path d="M-11,-24 Q 0,-32 11,-24 L 10,-10 L -10,-10 Z" fill="#0f172a" stroke="#a7f3d0" stroke-width="1.2"/><rect x="-10" y="-4" width="20" height="28" rx="3" fill="#064e3b" opacity="0.65"/><circle cx="-8" cy="-31" r="2.2" fill="#fef08a"/><circle cx="8" cy="-31" r="2.2" fill="#fef08a"/>`,
+    },
+    'road-closed': {
+      fill: '#dc2626',
+      stroke: '#ffffff',
+      body: `<circle cx="0" cy="0" r="34" fill="#0f172a"/><circle cx="0" cy="0" r="30" fill="__FILL__" stroke="__STROKE__" stroke-width="4.5"/><rect x="-19" y="-6.5" width="38" height="13" rx="3" fill="#ffffff"/>`,
+    },
+    'traffic-inc': {
+      fill: '#f59e0b',
+      stroke: '#0f172a',
+      body: `<path d="M0,-34 L34,26 L-34,26 Z" fill="__FILL__" stroke="__STROKE__" stroke-width="5" stroke-linejoin="round"/><rect x="-4" y="-12" width="8" height="19" rx="3" fill="#0f172a"/><circle cx="0" cy="15" r="4.5" fill="#0f172a"/>`,
     },
   };
   await Promise.all(Object.entries(BILAWAL_SVGS).map(async ([kind, cfg]) => {
